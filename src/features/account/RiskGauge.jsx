@@ -26,33 +26,84 @@ function money(n, d = 2) {
 // error or if the route is missing, so callers can render a fallback.
 export function useFnStatus(workerUrl) {
   const [status, setStatus] = useState(null);
+  const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetch(`${workerUrl}status`);
-      if (!res.ok) { setStatus(null); return; }
+      if (!res.ok) { setStatus(null); setAccounts([]); return; }
       const json = await res.json();
       const acc = json?.account || (json?.success === false ? null : json);
       const valid = acc && (acc.distanceToBreach !== undefined || acc.profitTarget !== undefined);
       setStatus(valid ? acc : null);
+      setAccounts(Array.isArray(json?.accounts) ? json.accounts : []);
     } catch {
       setStatus(null);
+      setAccounts([]);
     } finally {
       setLoading(false);
     }
   }, [workerUrl]);
 
   useEffect(() => { load(); }, [load]);
-  return { status, loading, reload: load };
+  return { status, accounts, loading, reload: load };
 }
 
 function accountName(status) {
   return status.account ? status.account.split(" — ")[0] : "Funded account";
 }
 
-export default function RiskGauge({ status, loading }) {
+// Short label for one account in a list: "MFFU 25K", "Alpha Futures 25K — Asia" → "Asia".
+function shortName(status) {
+  const [firm, rest] = (status.account || "Account").split(" — ");
+  return rest && !/^[A-Z0-9]{8,}$/.test(rest) ? `${firm.replace(/ 25K| 50K/, "")} ${rest}` : firm;
+}
+
+const nearBreach = (a) => Boolean(a.breachAlert) || (Number(a.distanceToBreach) > 0 && Number(a.distanceToBreach) < 500);
+
+// One live account inside the list.
+function AccountRow({ status }) {
+  const dist = Number(status.distanceToBreach);
+  const target = Number(status.profitTarget) || 0;
+  const current = Number(status.currentProfit) || 0;
+  const alert = nearBreach(status);
+  const progress = target > 0 ? Math.min(100, Math.max(0, (current / target) * 100)) : 0;
+  const off = status.offSession?.length || 0;
+  return (
+    <Tile className="flex flex-col gap-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-body-medium text-text-primary">{shortName(status)}</p>
+          <p className="text-caption-1-medium text-text-tertiary">
+            {[status.sessions?.length ? status.sessions.join(" + ") : null, `${status.trades ?? 0} trade${status.trades === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}
+          </p>
+        </div>
+        {alert ? <Chip variant="caption" color="rose">Close to breach</Chip> : <Chip variant="caption" color="lime">Active</Chip>}
+      </div>
+      <Metric label="Buffer to breach" value={money(dist)} valueClassName={alert ? "text-text-error-primary" : undefined}
+        hint={`Floor ${money(status.breachFloorEquity, 0)} · balance ${money(status.balance, 0)}`} />
+      {target > 0 && <ProgressBar label="Profit target" value={progress} description={`${money(current, 0)} of ${money(target, 0)}`} />}
+      {off > 0 && (
+        <p className="text-caption-1-medium text-text-error-primary">
+          {off} trade{off === 1 ? "" : "s"} outside {status.sessions.join(" + ")}: {status.offSession.map((t) => t.name).join(", ")}
+        </p>
+      )}
+    </Tile>
+  );
+}
+
+export default function RiskGauge({ status, accounts = [], loading }) {
+  if (!loading && accounts.length > 1) {
+    return (
+      <Panel icon={RiShieldLine} title="Account risk" subtitle={`${accounts.length} live accounts, computed from your journal`}>
+        <div className="flex flex-col gap-3">
+          {accounts.map((a) => <AccountRow key={a.id || a.account} status={a} />)}
+        </div>
+      </Panel>
+    );
+  }
   if (loading) {
     return (
       <Panel icon={RiShieldLine} title="Account risk">

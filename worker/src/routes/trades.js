@@ -37,6 +37,7 @@ function toTrade(page) {
     confluences: multiSelect(p["Confluences"]),
     mistakes: text(p["Mistakes review"]),
     account: select(p["Account"]),
+    accounts: multiSelect(p["Account(s)"]),
     win,
     disciplined: checkbox(p["Disciplined"]),
     r: win ? rr : -Math.abs(rr || 1),

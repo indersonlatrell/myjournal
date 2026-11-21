@@ -12,6 +12,7 @@ import { buildEquityCurve, calcStreak, fetchMacroIntel, fetchTrades } from "@/sr
 import { EquityPanel, MonthlyPnl, PayoutTracker, ProcessCard, StreakStrip, WeeklySummary } from "@/src/features/journal/panels/PerformancePanels";
 import { ChartAnnotationsPanel } from "@/src/features/journal/panels/ChartAnnotationsPanel";
 import { ConfluencePanel, SetupsPanel, WinRateChart } from "@/src/features/journal/panels/SetupPanels";
+import { SessionPanel } from "@/src/features/journal/panels/SessionPanel";
 import { DayAnalysisPanel, GoalTracker, MistakesPanel, OneAndDoneTracker, RulesPanel, TradeQualityPanel } from "@/src/features/journal/panels/PsychologyPanels";
 import { JournalAI, MacroPanel, MacroWarningBanner, NextBestAction } from "@/src/features/journal/panels/InsightPanels";
 import { UpcomingEvents } from "@/src/features/journal/panels/UpcomingEvents";
@@ -106,7 +107,7 @@ export default function JournalDashboard({ navigationRequest }) {
   const [warningDismissed, setWarningDismissed] = useState(false);
 
   // Live FundedNext account risk (from the Worker `/status` route → FN Account Status Notion DB)
-  const { status: fnStatus, loading: fnLoading } = useFnStatus(WORKER_URL);
+  const { status: fnStatus, accounts: fnAccounts, loading: fnLoading } = useFnStatus(WORKER_URL);
 
   async function loadData(r, acc) {
     const id = ++requestId.current;
@@ -208,7 +209,7 @@ export default function JournalDashboard({ navigationRequest }) {
             <EquityPanel data={data} netPnl={netPnl} equityCurve={equityCurve} loading={loading} rangeLabel={rangeLabel} />
             <div className="flex flex-col gap-4 [&>*:last-child]:flex-1">
               <PayoutTracker fnStatus={fnStatus} />
-              {isFunded ? <RiskGauge status={fnStatus} loading={fnLoading} /> : <ProcessCard onReview={openPsychology} />}
+              {isFunded || fnAccounts.length > 1 ? <RiskGauge status={fnStatus} accounts={fnAccounts} loading={fnLoading} /> : <ProcessCard onReview={openPsychology} />}
             </div>
           </div>
           <StreakStrip streak={streak} data={data} loading={loading} />
@@ -221,6 +222,7 @@ export default function JournalDashboard({ navigationRequest }) {
             <SetupsPanel data={data} loading={loading} />
             <WinRateChart data={data} loading={loading} />
           </div>
+          <SessionPanel trades={data?.trades} loading={loading} />
           <ConfluencePanel trades={data?.trades} loading={loading} />
           <ChartAnnotationsPanel trades={data?.trades} loading={loading} />
         </Section>

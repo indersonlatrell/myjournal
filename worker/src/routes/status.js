@@ -1,12 +1,16 @@
-// GET /status — the active funded account, from the most recently updated row of the
-// "Account Status" Notion database.
+// GET /status — the trader's prop-firm accounts, from the "Account Status" Notion database.
 //
-// When that row has Starting Balance, Max Drawdown and Start Date, the live figures are
-// computed from the Funded trades in the trade journal since Start Date, so they never go
-// stale: balance, current profit, trailing breach floor, distance to breach and the 50%
-// consistency rule. Without those three fields the row's own stored values are returned.
+// A row is tracked live when it has Starting Balance, Max Drawdown and Start Date and its
+// Status doesn't start with "Breached". Its figures are then computed from the trades in the
+// trade journal since Start Date that carry its Journal Tag in "Account(s)" (rows without a
+// tag fall back to Account = "Funded"), so they never go stale: balance, current profit,
+// trailing breach floor, distance to breach and the 50% consistency rule. When the row lists
+// Sessions, trades logged in another session are flagged.
+//
+// Response: { accounts: [...live accounts, oldest start first], account: the first of them,
+// or the newest row when none is live (so a breached account still shows as breached) }.
 import { json } from "../lib/http.js";
-import { checkbox, date, number, queryDatabase, select, text } from "../lib/notion.js";
+import { checkbox, date, multiSelect, number, queryDatabase, select, text } from "../lib/notion.js";
 
 const ACCOUNT_STATUS_DB = "dca09b8e1f2b402fbaab5a01be912356";
 const NY = "America/New_York";
@@ -33,6 +37,7 @@ export function computeAccount({ startingBalance, maxDrawdown, trades }) {
     breachFloorEquity: round(floor),
     distanceToBreach: round(balance - floor),
     tradingDays: byDay.size,
+    trades: trades.length,
     consistency:
       share === null ? `50% rule: no profit yet · ${byDay.size} trading day(s)`
       : `50% rule: best day is ${share}% of profit (${share <= 50 ? "met" : "not met"}) · ${byDay.size} trading day(s)`,
@@ -41,58 +46,78 @@ export function computeAccount({ startingBalance, maxDrawdown, trades }) {
 
 const round = (n) => Math.round(n * 100) / 100;
 
-async function fundedTradesSince(env, start) {
+// Journal trades from `start` on, oldest first.
+async function journalSince(env, start) {
   const pages = await queryDatabase(env, env.NOTION_DATABASE_ID, {
-    filter: {
-      and: [
-        { property: "Account", select: { equals: "Funded" } },
-        { property: "Date & Time", date: { on_or_after: start } },
-      ],
-    },
+    filter: { property: "Date & Time", date: { on_or_after: start } },
     sorts: [{ property: "Date & Time", direction: "ascending" }],
   });
   return pages
     .filter((p) => select(p.properties["Position"]) !== "No trade")
-    .map((p) => ({ date: date(p.properties["Date & Time"]), pnl: number(p.properties["Profit"]) ?? 0 }))
+    .map((p) => ({
+      name: text(p.properties["Trade"]),
+      date: date(p.properties["Date & Time"]),
+      pnl: number(p.properties["Profit"]) ?? 0,
+      session: select(p.properties["Session"]),
+      account: select(p.properties["Account"]),
+      tags: multiSelect(p.properties["Account(s)"]),
+    }))
     .filter((t) => t.date);
 }
 
+function fromRow(row) {
+  const p = row.properties;
+  return {
+    id: row.id,
+    account: text(p["Account"]) || null,
+    login: text(p["Login"]) || null,
+    status: text(p["Status"]) || null,
+    balance: number(p["Balance"]),
+    distanceToBreach: number(p["Distance to Breach"]),
+    breachFloorEquity: number(p["Breach Floor Equity"]),
+    profitTarget: number(p["Profit Target"]),
+    currentProfit: number(p["Current Profit"]),
+    dailyLossRemaining: number(p["Daily Loss Remaining"]),
+    consistency: text(p["Consistency"]) || null,
+    breachAlert: checkbox(p["Breach Alert"]),
+    updated: date(p["Updated"]),
+    startingBalance: number(p["Starting Balance"]),
+    maxDrawdown: number(p["Max Drawdown"]),
+    startDate: date(p["Start Date"]),
+    journalTag: text(p["Journal Tag"]).trim() || null,
+    sessions: multiSelect(p["Sessions"]),
+    computed: false,
+  };
+}
+
+const isLive = (a) => a.startingBalance > 0 && a.maxDrawdown > 0 && a.startDate && !/^\s*breach/i.test(a.status || "");
+const sameDayOrLater = (tradeDate, start) => new Date(tradeDate) >= new Date(start.length === 10 ? `${start}T00:00:00Z` : start);
+
 export async function handleStatus(env) {
   try {
-    const [row] = await queryDatabase(env, ACCOUNT_STATUS_DB, {
-      page_size: 1,
+    const rows = (await queryDatabase(env, ACCOUNT_STATUS_DB, {
       sorts: [{ property: "Updated", direction: "descending" }],
-    });
-    if (!row) return json({ success: true, account: null });
+    })).map(fromRow);
+    if (!rows.length) return json({ success: true, account: null, accounts: [] });
 
-    const p = row.properties;
-    const account = {
-      account: text(p["Account"]) || null,
-      login: text(p["Login"]) || null,
-      status: text(p["Status"]) || null,
-      balance: number(p["Balance"]),
-      distanceToBreach: number(p["Distance to Breach"]),
-      breachFloorEquity: number(p["Breach Floor Equity"]),
-      profitTarget: number(p["Profit Target"]),
-      currentProfit: number(p["Current Profit"]),
-      dailyLossRemaining: number(p["Daily Loss Remaining"]),
-      consistency: text(p["Consistency"]) || null,
-      breachAlert: checkbox(p["Breach Alert"]),
-      updated: date(p["Updated"]),
-      computed: false,
-    };
-
-    const startingBalance = number(p["Starting Balance"]);
-    const maxDrawdown = number(p["Max Drawdown"]);
-    const start = date(p["Start Date"]);
-    if (startingBalance > 0 && maxDrawdown > 0 && start) {
-      const live = computeAccount({ startingBalance, maxDrawdown, trades: await fundedTradesSince(env, start) });
-      Object.assign(account, live, { computed: true, updated: new Date().toISOString() });
-      // The app warns by itself when the distance gets small; the flag marks a real breach.
-      account.breachAlert = live.distanceToBreach <= 0;
-      if (account.breachAlert) account.status = `Breached — balance ${live.balance} reached the floor ${live.breachFloorEquity}.`;
+    const live = rows.filter(isLive).sort((a, b) => new Date(a.startDate) - new Date(b.startDate));
+    if (live.length) {
+      // One journal query covers every account: from the earliest start date on.
+      const journal = await journalSince(env, live[0].startDate.slice(0, 10));
+      const now = new Date().toISOString();
+      for (const a of live) {
+        const trades = journal.filter((t) =>
+          sameDayOrLater(t.date, a.startDate) && (a.journalTag ? t.tags.includes(a.journalTag) : t.account === "Funded"));
+        Object.assign(a, computeAccount({ startingBalance: a.startingBalance, maxDrawdown: a.maxDrawdown, trades }), { computed: true, updated: now });
+        // The app warns by itself when the distance gets small; the flag marks a real breach.
+        a.breachAlert = a.distanceToBreach <= 0;
+        if (a.breachAlert) a.status = `Breached — balance ${a.balance} reached the floor ${a.breachFloorEquity}.`;
+        a.offSession = a.sessions.length
+          ? trades.filter((t) => !a.sessions.includes(t.session)).map((t) => ({ name: t.name, date: t.date, session: t.session || null }))
+          : [];
+      }
     }
-    return json({ success: true, account });
+    return json({ success: true, account: live[0] || rows[0], accounts: live });
   } catch (err) {
     return json({ success: false, message: err.message }, err.status ? 502 : 500);
   }

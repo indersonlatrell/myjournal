@@ -569,7 +569,7 @@ function SquawkFeed({ squawks, loading, onRefresh }) {
 // ─── Main page ──────────────────────────────────────────────────────────
 // ─── FundedNext account risk (pre-trade glance) ─────────────────────────────
 function AccountRiskPanel() {
-  const { status, loading } = useFnStatus(WORKER_URL);
+  const { status, accounts, loading } = useFnStatus(WORKER_URL);
 
   const money = (n, d = 2) =>
     n === null || n === undefined || isNaN(Number(n))
@@ -577,46 +577,47 @@ function AccountRiskPanel() {
       : (Number(n) < 0 ? "-$" : "$") +
         Math.abs(Number(n)).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 
-  const dist = status ? Number(status.distanceToBreach) : null;
-  const alert = status ? Boolean(status.breachAlert) || (dist > 0 && dist < 500) : false;
+  const near = (a) => Boolean(a.breachAlert) || (Number(a.distanceToBreach) > 0 && Number(a.distanceToBreach) < 500);
+  const list = accounts.length ? accounts : status && !isBreached(status) ? [status] : [];
+  const anyAlert = list.some(near);
+  const label = (a) => {
+    const [firm, rest] = (a.account || "Account").split(" — ");
+    return rest && !/^[A-Z0-9]{8,}$/.test(rest) ? `${firm.replace(/ 25K| 50K/, "")} ${rest}` : firm;
+  };
 
   return (
     <Panel
       icon={AlertTriangle}
-      iconColor={alert ? "text-red-500" : "text-amber-500"}
+      iconColor={anyAlert ? "text-red-500" : "text-amber-500"}
       title="Account Risk"
-      right={status?.login ? <span className="text-[10px] font-mono text-text-tertiary">#{status.login}</span> : null}
+      right={list.length > 1 ? <span className="text-[10px] font-mono text-text-tertiary">{list.length} live</span> : list[0]?.login ? <span className="text-[10px] font-mono text-text-tertiary">#{list[0].login}</span> : null}
     >
       {loading ? (
         <div className="h-10 bg-background-secondary-default rounded animate-pulse" />
-      ) : !status ? (
+      ) : !status && !list.length ? (
         <p className="text-[11px] font-mono text-text-tertiary">Account status offline.</p>
-      ) : isBreached(status) ? (
-        <p className="text-[11px] font-mono text-text-error-primary">Account breached — no active funded account. Add the new one in Notion to resume tracking.</p>
+      ) : !list.length ? (
+        <p className="text-[11px] font-mono text-text-error-primary">Account breached — no active account. Add the new one in Notion to resume tracking.</p>
       ) : (
-        <div className="space-y-3">
-          {alert && (
-            <div className="rounded bg-red-500/10 border border-red-500/30 px-3 py-1.5 text-[11px] font-mono text-red-300 flex items-center gap-2">
-              <AlertTriangle size={11} /> Close to breach — protect the account.
-            </div>
-          )}
-          <div className="flex items-end justify-between">
-            <span className={`text-2xl font-bold font-mono ${alert ? "text-text-error-primary" : "text-text-primary"}`}>{money(dist)}</span>
-            <span className="text-[10px] font-mono text-text-tertiary uppercase tracking-widest">buffer to breach</span>
-          </div>
-          <div className="grid grid-cols-2 gap-2 text-[10px] font-mono">
-            <div className="rounded bg-background-secondary-default border border-separator-border px-2 py-1.5">
-              <span className="text-text-tertiary block">Profit target</span>
-              <span className="text-text-primary">{money(status.currentProfit, 0)} / {money(status.profitTarget, 0)}</span>
-            </div>
-            <div className="rounded bg-background-secondary-default border border-separator-border px-2 py-1.5">
-              <span className="text-text-tertiary block">Equity floor</span>
-              <span className="text-text-primary">{money(status.breachFloorEquity, 0)}</span>
-            </div>
-          </div>
-          {status.updated && (
-            <p className="text-[9px] font-mono text-text-tertiary">synced {new Date(status.updated).toLocaleTimeString()}</p>
-          )}
+        <div className="space-y-2">
+          {list.map((a) => {
+            const alert = near(a);
+            const off = a.offSession?.length || 0;
+            return (
+              <div key={a.id || a.account} className={`rounded border px-2.5 py-2 ${alert ? "bg-red-500/10 border-red-500/30" : "bg-background-secondary-default border-separator-border"}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-mono text-text-secondary truncate">{label(a)}{a.sessions?.length ? ` · ${a.sessions.join("+")}` : ""}</span>
+                  <span className={`text-sm font-bold font-mono ${alert ? "text-text-error-primary" : "text-text-primary"}`}>{money(a.distanceToBreach, 0)}</span>
+                </div>
+                <div className="flex justify-between text-[10px] font-mono text-text-tertiary">
+                  <span>floor {money(a.breachFloorEquity, 0)}</span>
+                  <span>{money(a.currentProfit, 0)} / {money(a.profitTarget, 0)}</span>
+                </div>
+                {off > 0 && <p className="text-[10px] font-mono text-text-error-primary">{off} trade(s) outside {a.sessions.join("+")}</p>}
+              </div>
+            );
+          })}
+          <p className="text-[9px] font-mono text-text-tertiary">buffer to breach{list[0].updated ? ` · synced ${new Date(list[0].updated).toLocaleTimeString()}` : ""}</p>
         </div>
       )}
     </Panel>
