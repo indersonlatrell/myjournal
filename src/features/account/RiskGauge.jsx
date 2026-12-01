@@ -71,6 +71,7 @@ function AccountRow({ status }) {
   const alert = nearBreach(status);
   const progress = target > 0 ? Math.min(100, Math.max(0, (current / target) * 100)) : 0;
   const off = status.offSession?.length || 0;
+  const isEval = status.type === "Evaluation";
   return (
     <Tile className="flex flex-col gap-3">
       <div className="flex items-start justify-between gap-2">
@@ -80,11 +81,16 @@ function AccountRow({ status }) {
             {[status.sessions?.length ? status.sessions.join(" + ") : null, `${status.trades ?? 0} trade${status.trades === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}
           </p>
         </div>
-        {alert ? <Chip variant="caption" color="rose">Close to breach</Chip> : <Chip variant="caption" color="lime">Active</Chip>}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {isEval && <Chip variant="caption" color="gray">Evaluation</Chip>}
+          {alert ? <Chip variant="caption" color="rose">Close to breach</Chip>
+            : status.passed ? <Chip variant="caption" color="lime">Target reached</Chip>
+            : <Chip variant="caption" color="lime">Active</Chip>}
+        </div>
       </div>
       <Metric label="Buffer to breach" value={money(dist)} valueClassName={alert ? "text-text-error-primary" : undefined}
         hint={`Floor ${money(status.breachFloorEquity, 0)} · balance ${money(status.balance, 0)}`} />
-      {target > 0 && <ProgressBar label="Profit target" value={progress} description={`${money(current, 0)} of ${money(target, 0)}`} />}
+      {target > 0 && <ProgressBar label={isEval ? "Pass target" : "Profit target"} value={progress} description={`${money(current, 0)} of ${money(target, 0)}${isEval ? " to get funded" : ""}`} />}
       {off > 0 && (
         <p className="text-caption-1-medium text-text-error-primary">
           {off} trade{off === 1 ? "" : "s"} outside {status.sessions.join(" + ")}: {status.offSession.map((t) => t.name).join(", ")}
@@ -94,10 +100,17 @@ function AccountRow({ status }) {
   );
 }
 
+function accountsSubtitle(accounts) {
+  const evals = accounts.filter((a) => a.type === "Evaluation").length;
+  const funded = accounts.length - evals;
+  const parts = [funded && `${funded} funded`, evals && `${evals} evaluation${evals === 1 ? "" : "s"}`].filter(Boolean);
+  return `${parts.join(" · ")}, computed from your journal`;
+}
+
 export default function RiskGauge({ status, accounts = [], loading }) {
   if (!loading && accounts.length > 1) {
     return (
-      <Panel icon={RiShieldLine} title="Account risk" subtitle={`${accounts.length} live accounts, computed from your journal`}>
+      <Panel icon={RiShieldLine} title="Account risk" subtitle={accountsSubtitle(accounts)}>
         <div className="flex flex-col gap-3">
           {accounts.map((a) => <AccountRow key={a.id || a.account} status={a} />)}
         </div>

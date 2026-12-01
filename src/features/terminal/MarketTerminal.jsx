@@ -606,12 +606,12 @@ function AccountRiskPanel() {
             return (
               <div key={a.id || a.account} className={`rounded border px-2.5 py-2 ${alert ? "bg-red-500/10 border-red-500/30" : "bg-background-secondary-default border-separator-border"}`}>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-mono text-text-secondary truncate">{label(a)}{a.sessions?.length ? ` · ${a.sessions.join("+")}` : ""}</span>
+                  <span className="text-[11px] font-mono text-text-secondary truncate">{a.type === "Evaluation" ? "EVAL · " : ""}{label(a)}{a.sessions?.length ? ` · ${a.sessions.join("+")}` : ""}</span>
                   <span className={`text-sm font-bold font-mono ${alert ? "text-text-error-primary" : "text-text-primary"}`}>{money(a.distanceToBreach, 0)}</span>
                 </div>
                 <div className="flex justify-between text-[10px] font-mono text-text-tertiary">
                   <span>floor {money(a.breachFloorEquity, 0)}</span>
-                  <span>{money(a.currentProfit, 0)} / {money(a.profitTarget, 0)}</span>
+                  <span>{a.type === "Evaluation" ? "pass " : ""}{money(a.currentProfit, 0)} / {money(a.profitTarget, 0)}</span>
                 </div>
                 {off > 0 && <p className="text-[10px] font-mono text-text-error-primary">{off} trade(s) outside {a.sessions.join("+")}</p>}
               </div>

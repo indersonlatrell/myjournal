@@ -7,8 +7,12 @@
 // trailing breach floor, distance to breach and the 50% consistency rule. When the row lists
 // Sessions, trades logged in another session are flagged.
 //
-// Response: { accounts: [...live accounts, oldest start first], account: the first of them,
-// or the newest row when none is live (so a breached account still shows as breached) }.
+// Type marks a row as an Evaluation (a challenge with a pass target) or Funded.
+//
+// Response: { accounts: [...live accounts, evaluations included, oldest start first],
+// account: the funded account — the first live one that isn't an evaluation, or else the
+// newest non-evaluation row, so a breached funded account still shows as breached. The
+// payout tracker reads only `account`, so evaluations never count as funded }.
 import { json } from "../lib/http.js";
 import { checkbox, date, multiSelect, number, queryDatabase, select, text } from "../lib/notion.js";
 
@@ -86,6 +90,7 @@ function fromRow(row) {
     startDate: date(p["Start Date"]),
     journalTag: text(p["Journal Tag"]).trim() || null,
     sessions: multiSelect(p["Sessions"]),
+    type: select(p["Type"]) || "Funded",
     computed: false,
   };
 }
@@ -112,12 +117,14 @@ export async function handleStatus(env) {
         // The app warns by itself when the distance gets small; the flag marks a real breach.
         a.breachAlert = a.distanceToBreach <= 0;
         if (a.breachAlert) a.status = `Breached — balance ${a.balance} reached the floor ${a.breachFloorEquity}.`;
+        a.passed = a.type === "Evaluation" && a.profitTarget > 0 && a.currentProfit >= a.profitTarget;
         a.offSession = a.sessions.length
           ? trades.filter((t) => !a.sessions.includes(t.session)).map((t) => ({ name: t.name, date: t.date, session: t.session || null }))
           : [];
       }
     }
-    return json({ success: true, account: live[0] || rows[0], accounts: live });
+    const funded = live.find((a) => a.type !== "Evaluation") || rows.find((a) => a.type !== "Evaluation") || null;
+    return json({ success: true, account: funded, accounts: live });
   } catch (err) {
     return json({ success: false, message: err.message }, err.status ? 502 : 500);
   }
