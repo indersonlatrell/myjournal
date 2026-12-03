@@ -48,7 +48,9 @@ export function fromAlpha(data, { startingBalance, rules = {}, journal = [], tra
   const limit = rules.consistencyLimit > 0 ? rules.consistencyLimit : Number(obj.maximum_consistency) || 50;
   const share = profit > 0 ? Math.round((bestDay / profit) * 100) : null;
   const consistencyMet = share !== null && share <= limit;
-  const need = rules.payoutWinningDays > 0 ? rules.payoutWinningDays : Number(obj.trading_days_target) || null;
+  // Only funded accounts have a winning-days payout rule; an evaluation's trading_days_target means something else.
+  const need = rules.payoutWinningDays > 0 ? rules.payoutWinningDays
+    : calc.remaining_winning_days != null ? Number(obj.trading_days_target) || null : null;
   const winningDays = need && calc.remaining_winning_days != null
     ? Math.max(0, need - Number(calc.remaining_winning_days))
     : rules.winningDayMin > 0 ? days.filter((d) => d.net >= rules.winningDayMin).length : null;
@@ -56,7 +58,7 @@ export function fromAlpha(data, { startingBalance, rules = {}, journal = [], tra
   const today = days.find((d) => d.day === todayKey)?.net || 0;
 
   const journalDays = new Set(journal.map((t) => tradingDay(t.date)));
-  const unjournaled = days.filter((d) => !journalDays.has(d.day))
+  const unjournaled = days.filter((d) => !journalDays.has(d.day)).sort((x, y) => x.day.localeCompare(y.day))
     .map((d) => ({ day: d.day, pnl: d.net, trades: fillsPerDay.get(d.day) || 0 }));
 
   return {
@@ -76,7 +78,9 @@ export function fromAlpha(data, { startingBalance, rules = {}, journal = [], tra
     winningDayMin: rules.winningDayMin > 0 ? rules.winningDayMin : null,
     todayPnl: round(today),
     dailyLossRemaining: rules.dailyLossLimit > 0 ? round(rules.dailyLossLimit + Math.min(0, today)) : null,
-    firmDailyLossRemaining: obj.remaining_daily_max_loss != null ? round(Number(obj.remaining_daily_max_loss)) : null,
+    // Alpha's own daily loss limit, when the account has one (an evaluation reports an equity level here instead).
+    firmDailyLossRemaining: Number(obj.max_daily_loss_target) > 0 && Number(obj.max_daily_loss_target) < start / 2
+      ? round(Number(obj.remaining_daily_max_loss)) : null,
     payoutReady: need ? winningDays >= need && consistencyMet : null,
     unjournaled,
     breached: Boolean(data.breached_at) || data.is_active === false,
