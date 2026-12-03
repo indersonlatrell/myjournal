@@ -23,7 +23,7 @@ const MAX_PENDING = 5; // trades per /pending call
 // A Worker invocation may make 50 outgoing requests (free plan). Walking a page's columns
 // costs one Notion request per block with children, so /pending stops at this budget.
 const REQUEST_BUDGET = 40;
-const RECHECK_MS = 24 * 60 * 60 * 1000; // pages without screenshots are looked at again after a day
+const RECHECK_MS = 60 * 60 * 1000; // pages without screenshots are looked at again after an hour (screenshots are often added after the trade is logged)
 
 
 const notionHeaders = (env) => ({
