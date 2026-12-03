@@ -10,6 +10,23 @@ export function alphaId(link) {
   return String(link || "").match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)?.[0] || null;
 }
 
+// Alpha lists every fill. One trade idea is often several entries (scaling in, adjusting
+// size), so fills that follow each other within IDEA_GAP of the previous close count as one trade.
+const IDEA_GAP = 30 * 60 * 1000;
+function groupIdeas(fills) {
+  const sorted = [...fills].sort((a, b) => new Date(a.open_time) - new Date(b.open_time));
+  const ideas = [];
+  let end = -Infinity;
+  for (const f of sorted) {
+    const open = new Date(f.open_time).getTime();
+    const close = new Date(f.close_time || f.open_time).getTime();
+    if (open - end > IDEA_GAP) ideas.push({ day: String(f.trade_date || f.date).slice(0, 10), fills: 0 });
+    ideas[ideas.length - 1].fills++;
+    end = Math.max(end, close);
+  }
+  return ideas;
+}
+
 export async function fetchAlpha(id) {
   const res = await fetch(`${API}${id}/`, {
     headers: { Accept: "application/json", "User-Agent": "myjournal" },
@@ -37,11 +54,9 @@ export function fromAlpha(data, { startingBalance, rules = {}, journal = [], tra
     net: round(Number(d.pnl || 0) - Number(d.commission || 0) - Number(d.fee || 0)),
   }));
   const fills = Array.isArray(m.data) ? m.data : [];
-  const fillsPerDay = new Map();
-  for (const f of fills) {
-    const day = String(f.trade_date || f.date).slice(0, 10);
-    fillsPerDay.set(day, (fillsPerDay.get(day) || 0) + 1);
-  }
+  const ideas = groupIdeas(fills);
+  const ideasPerDay = new Map();
+  for (const i of ideas) ideasPerDay.set(i.day, (ideasPerDay.get(i.day) || 0) + 1);
 
   const profit = balance - start;
   const bestDay = Math.max(0, ...days.map((d) => d.net));
@@ -59,7 +74,7 @@ export function fromAlpha(data, { startingBalance, rules = {}, journal = [], tra
 
   const journalDays = new Set(journal.map((t) => tradingDay(t.date)));
   const unjournaled = days.filter((d) => !journalDays.has(d.day)).sort((x, y) => x.day.localeCompare(y.day))
-    .map((d) => ({ day: d.day, pnl: d.net, trades: fillsPerDay.get(d.day) || 0 }));
+    .map((d) => ({ day: d.day, pnl: d.net, trades: ideasPerDay.get(d.day) || 0 }));
 
   return {
     source: "alpha",
@@ -68,7 +83,8 @@ export function fromAlpha(data, { startingBalance, rules = {}, journal = [], tra
     breachFloorEquity: round(floor),
     distanceToBreach: round(balance - floor),
     tradingDays: days.length,
-    trades: fills.length || Number(calc.total_trades) || 0,
+    trades: ideas.length,
+    fills: fills.length || Number(calc.total_trades) || 0,
     journalTrades: journal.length,
     bestDayShare: share,
     consistencyLimit: limit,

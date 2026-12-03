@@ -99,7 +99,7 @@ function AccountRow({ status }) {
         <div className="min-w-0">
           <p className="text-body-medium text-text-primary">{shortName(status)}</p>
           <p className="text-caption-1-medium text-text-tertiary">
-            {[status.sessions?.length ? status.sessions.join(" + ") : null, `${status.trades ?? 0} trade${status.trades === 1 ? "" : "s"}`, sourceLabel(status)].filter(Boolean).join(" · ")}
+            {[status.sessions?.length ? status.sessions.join(" + ") : null, `${status.trades ?? 0} trade${status.trades === 1 ? "" : "s"}${status.fills > status.trades ? ` (${status.fills} fills)` : ""}`, sourceLabel(status)].filter(Boolean).join(" · ")}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
@@ -123,7 +123,7 @@ function AccountRow({ status }) {
       {target > 0 && <ProgressBar label={isEval ? "Pass target" : "Profit target"} value={progress} description={`${money(current, 0)} of ${money(target, 0)}${isEval ? " to get funded" : ""}`} />}
       {status.unjournaled?.length > 0 && (
         <p className="text-caption-1-medium text-text-error-primary">
-          Not in your journal: {status.unjournaled.map((d) => `${d.day} (${d.trades} fill${d.trades === 1 ? "" : "s"}, ${money(d.pnl, 2)})`).join(", ")}
+          Not in your journal: {status.unjournaled.map((d) => `${d.day} (${d.trades} trade${d.trades === 1 ? "" : "s"}, ${money(d.pnl, 2)})`).join(", ")}
         </p>
       )}
       {off > 0 && (
