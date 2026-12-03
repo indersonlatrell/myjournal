@@ -209,7 +209,7 @@ export default function JournalDashboard({ navigationRequest }) {
             <EquityPanel data={data} netPnl={netPnl} equityCurve={equityCurve} loading={loading} rangeLabel={rangeLabel} />
             <div className="flex flex-col gap-4 [&>*:last-child]:flex-1">
               <PayoutTracker fnStatus={fnStatus} />
-              {isFunded || fnAccounts.length > 1 ? <RiskGauge status={fnStatus} accounts={fnAccounts} loading={fnLoading} /> : <ProcessCard onReview={openPsychology} />}
+              {isFunded || fnAccounts.length > 0 ? <RiskGauge status={fnStatus} accounts={fnAccounts} loading={fnLoading} /> : <ProcessCard onReview={openPsychology} />}
             </div>
           </div>
           <StreakStrip streak={streak} data={data} loading={loading} />

@@ -1,7 +1,7 @@
 // GET /status — the trader's prop-firm accounts, from the "Account Status" Notion database.
 //
 // A row is tracked live when it has Starting Balance, Max Drawdown and Start Date and its
-// Status doesn't start with "Breached". Its figures are then computed from the trades in the
+// Status doesn't start with "Breached" or "Passed". Its figures are then computed from the trades in the
 // trade journal since Start Date that carry its Journal Tag in "Account(s)" (rows without a
 // tag fall back to Account = "Funded"), so they never go stale: balance, current profit,
 // trailing breach floor, distance to breach and the 50% consistency rule. When the row lists
@@ -95,7 +95,8 @@ function fromRow(row) {
   };
 }
 
-const isLive = (a) => a.startingBalance > 0 && a.maxDrawdown > 0 && a.startDate && !/^\s*breach/i.test(a.status || "");
+// A breached account, or an evaluation marked "Passed" in Status, is finished: no longer tracked.
+const isLive = (a) => a.startingBalance > 0 && a.maxDrawdown > 0 && a.startDate && !/^\s*(breach|passed)/i.test(a.status || "");
 const sameDayOrLater = (tradeDate, start) => new Date(tradeDate) >= new Date(start.length === 10 ? `${start}T00:00:00Z` : start);
 
 export async function handleStatus(env) {

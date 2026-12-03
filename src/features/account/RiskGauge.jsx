@@ -108,7 +108,8 @@ function accountsSubtitle(accounts) {
 }
 
 export default function RiskGauge({ status, accounts = [], loading }) {
-  if (!loading && accounts.length > 1) {
+  // The list view also covers a single live evaluation, so it never falls back to an old funded account.
+  if (!loading && (accounts.length > 1 || accounts.some((a) => a.type === "Evaluation"))) {
     return (
       <Panel icon={RiShieldLine} title="Account risk" subtitle={accountsSubtitle(accounts)}>
         <div className="flex flex-col gap-3">
