@@ -611,8 +611,16 @@ function AccountRiskPanel() {
                 </div>
                 <div className="flex justify-between text-[10px] font-mono text-text-tertiary">
                   <span>floor {money(a.breachFloorEquity, 0)}</span>
-                  <span>{a.type === "Evaluation" ? "pass " : ""}{money(a.currentProfit, 0)} / {money(a.profitTarget, 0)}</span>
+                  {a.payoutWinningDays
+                    ? <span>{money(a.currentProfit, 0)} · payout days {a.winningDays ?? 0}/{a.payoutWinningDays}</span>
+                    : <span>{a.type === "Evaluation" ? "pass " : ""}{money(a.currentProfit, 0)} / {money(a.profitTarget, 0)}</span>}
                 </div>
+                {a.dailyLossRemaining != null && (
+                  <div className="flex justify-between text-[10px] font-mono text-text-tertiary">
+                    <span>daily loss left {money(a.dailyLossRemaining, 0)}</span>
+                    <span>{a.bestDayShare == null ? "" : `best day ${a.bestDayShare}% (max ${a.consistencyLimit}%)`}</span>
+                  </div>
+                )}
                 {off > 0 && <p className="text-[10px] font-mono text-text-error-primary">{off} trade(s) outside {a.sessions.join("+")}</p>}
               </div>
             );

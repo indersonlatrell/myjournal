@@ -61,6 +61,21 @@ function shortName(status) {
   return rest && !/^[A-Z0-9]{8,}$/.test(rest) ? `${firm.replace(/ 25K| 50K/, "")} ${rest}` : firm;
 }
 
+// Payout progress for accounts that pay out after a number of winning days (Alpha: 5 days of $200+),
+// plus the consistency rule. Renders nothing for accounts without that rule.
+export function WinningDaysBar({ status }) {
+  const need = Number(status.payoutWinningDays) || 0;
+  if (!need) return null;
+  const have = Number(status.winningDays) || 0;
+  const consistency = status.bestDayShare == null ? "no profit yet"
+    : `best day ${status.bestDayShare}% of profit (max ${status.consistencyLimit}%)`;
+  return (
+    <ProgressBar label="Winning days to payout" value={Math.min(100, (have / need) * 100)}
+      description={status.payoutReady ? `${have} of ${need} days · consistency met · payout ready`
+        : `${have} of ${need} days of ${money(status.winningDayMin, 0)}+ · ${consistency}`} />
+  );
+}
+
 const nearBreach = (a) => Boolean(a.breachAlert) || (Number(a.distanceToBreach) > 0 && Number(a.distanceToBreach) < 500);
 
 // One live account inside the list.
@@ -85,11 +100,17 @@ function AccountRow({ status }) {
           {isEval && <Chip variant="caption" color="gray">Evaluation</Chip>}
           {alert ? <Chip variant="caption" color="rose">Close to breach</Chip>
             : status.passed ? <Chip variant="caption" color="lime">Target reached</Chip>
+            : status.payoutReady ? <Chip variant="caption" color="lime">Payout ready</Chip>
             : <Chip variant="caption" color="lime">Active</Chip>}
         </div>
       </div>
       <Metric label="Buffer to breach" value={money(dist)} valueClassName={alert ? "text-text-error-primary" : undefined}
         hint={`Floor ${money(status.breachFloorEquity, 0)} · balance ${money(status.balance, 0)}`} />
+      <WinningDaysBar status={status} />
+      {status.dailyLossRemaining != null && (
+        <Metric label="Daily loss left today" value={money(status.dailyLossRemaining, 0)}
+          valueClassName={status.dailyLossRemaining <= 0 ? "text-text-error-primary" : undefined} />
+      )}
       {target > 0 && <ProgressBar label={isEval ? "Pass target" : "Profit target"} value={progress} description={`${money(current, 0)} of ${money(target, 0)}${isEval ? " to get funded" : ""}`} />}
       {off > 0 && (
         <p className="text-caption-1-medium text-text-error-primary">
@@ -160,6 +181,7 @@ export default function RiskGauge({ status, accounts = [], loading }) {
       {target > 0 && (
         <ProgressBar label="Profit target" value={progress} description={`${money(current, 0)} of ${money(target, 0)}`} />
       )}
+      <WinningDaysBar status={status} />
       {(status.dailyLossRemaining != null || status.consistency) && (
         <div className="grid grid-cols-2 gap-2">
           {status.dailyLossRemaining != null && <Tile><Metric label="Daily loss left" value={money(status.dailyLossRemaining)} /></Tile>}

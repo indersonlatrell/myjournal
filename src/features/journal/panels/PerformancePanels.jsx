@@ -10,6 +10,7 @@ import { cx } from "@/utils/cx";
 import { AXIS_TICK, CHART_NEGATIVE, CHART_POSITIVE, fmt, signedR, signedUSD, toneClass } from "@/src/features/journal/format";
 import { buildMonthlyPnl, buildWeeklyGrid, fetchTrades } from "@/src/features/journal/stats";
 import { isBreached } from "@/src/features/account/accountStatus";
+import { WinningDaysBar } from "@/src/features/account/RiskGauge";
 import { ChartTooltip, EmptyState, InlineInsight, Metric, Panel, SkeletonStack, Tile } from "@/src/features/journal/ui";
 
 const PAYOUT_KEY = "myjournal_payout";
@@ -122,7 +123,9 @@ export function PayoutTracker({ fnStatus }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState({ target: "", start: "" });
 
-  const live = fnStatus && !isBreached(fnStatus) && Number(fnStatus.profitTarget) > 0;
+  // Accounts that pay out after winning days (Alpha) show those instead of a dollar target.
+  const byDays = fnStatus && !isBreached(fnStatus) && Number(fnStatus.payoutWinningDays) > 0;
+  const live = byDays || (fnStatus && !isBreached(fnStatus) && Number(fnStatus.profitTarget) > 0);
   const { trades, loading, error } = useTradesSince(PAYOUT_ACCOUNT, live ? null : mine.start);
 
   const target = live ? Number(fnStatus.profitTarget) : Number(mine.target) || 0;
@@ -170,6 +173,14 @@ export function PayoutTracker({ fnStatus }) {
             <Button variant="secondary" onClick={() => setEditing(false)}>Cancel</Button>
           </div>
         </div>
+      ) : byDays ? (
+        <>
+          <div className="flex items-baseline justify-between gap-2">
+            <span className={cx("text-title-2-medium tabular-nums", toneClass(pnl))}>{signedUSD(pnl)}</span>
+            <span className="text-body-2-regular text-text-tertiary">profit on the account</span>
+          </div>
+          <WinningDaysBar status={fnStatus} />
+        </>
       ) : target === 0 ? (
         <EmptyState>Set a target and a start date to track progress toward your next payout.</EmptyState>
       ) : error ? (

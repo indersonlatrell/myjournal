@@ -19,22 +19,34 @@ import { checkbox, date, multiSelect, number, queryDatabase, select, text } from
 const ACCOUNT_STATUS_DB = "dca09b8e1f2b402fbaab5a01be912356";
 const NY = "America/New_York";
 
+// CME trading day of a trade: the session opens at 18:00 New York time, so an evening
+// (Asia) trade belongs to the next day. Same as shifting New York time by six hours.
+function tradingDay(date) {
+  return new Date(new Date(date).getTime() + 6 * 3600 * 1000).toLocaleDateString("en-CA", { timeZone: NY });
+}
+
 // Closed-trade balance path. The floor trails the highest balance by the drawdown and stops
 // trailing once it reaches the starting balance (the usual prop-firm lock).
-export function computeAccount({ startingBalance, maxDrawdown, trades }) {
+// Optional rules: consistencyLimit (% of total profit the best day may hold, default 50),
+// winningDayMin + payoutWinningDays (days needed before a payout), dailyLossLimit.
+export function computeAccount({ startingBalance, maxDrawdown, trades, consistencyLimit, winningDayMin, payoutWinningDays, dailyLossLimit, now = new Date() }) {
   let balance = startingBalance;
   let peak = startingBalance;
   const byDay = new Map();
   for (const t of trades) {
     balance += t.pnl;
     peak = Math.max(peak, balance);
-    const day = new Date(t.date).toLocaleDateString("en-CA", { timeZone: NY });
+    const day = tradingDay(t.date);
     byDay.set(day, (byDay.get(day) || 0) + t.pnl);
   }
   const floor = Math.min(peak - maxDrawdown, startingBalance);
   const profit = balance - startingBalance;
   const bestDay = Math.max(0, ...byDay.values());
+  const limit = consistencyLimit > 0 ? consistencyLimit : 50;
   const share = profit > 0 ? Math.round((bestDay / profit) * 100) : null;
+  const consistencyMet = share !== null && share <= limit;
+  const winningDays = winningDayMin > 0 ? [...byDay.values()].filter((v) => v >= winningDayMin).length : null;
+  const today = byDay.get(tradingDay(now)) || 0;
   return {
     balance: round(balance),
     currentProfit: round(profit),
@@ -42,9 +54,18 @@ export function computeAccount({ startingBalance, maxDrawdown, trades }) {
     distanceToBreach: round(balance - floor),
     tradingDays: byDay.size,
     trades: trades.length,
+    bestDayShare: share,
+    consistencyLimit: limit,
+    consistencyMet,
+    winningDays,
+    payoutWinningDays: payoutWinningDays > 0 ? payoutWinningDays : null,
+    winningDayMin: winningDayMin > 0 ? winningDayMin : null,
+    // Own or firm daily loss limit: what is left today after today's losses.
+    dailyLossRemaining: dailyLossLimit > 0 ? round(dailyLossLimit + Math.min(0, today)) : null,
+    payoutReady: payoutWinningDays > 0 ? winningDays >= payoutWinningDays && consistencyMet : null,
     consistency:
-      share === null ? `50% rule: no profit yet · ${byDay.size} trading day(s)`
-      : `50% rule: best day is ${share}% of profit (${share <= 50 ? "met" : "not met"}) · ${byDay.size} trading day(s)`,
+      share === null ? `${limit}% rule: no profit yet · ${byDay.size} trading day(s)`
+      : `${limit}% rule: best day is ${share}% of profit (${share <= limit ? "met" : "not met"}) · ${byDay.size} trading day(s)`,
   };
 }
 
@@ -91,6 +112,12 @@ function fromRow(row) {
     journalTag: text(p["Journal Tag"]).trim() || null,
     sessions: multiSelect(p["Sessions"]),
     type: select(p["Type"]) || "Funded",
+    rules: {
+      consistencyLimit: number(p["Consistency Limit"]),
+      payoutWinningDays: number(p["Payout Winning Days"]),
+      winningDayMin: number(p["Winning Day Min"]),
+      dailyLossLimit: number(p["Daily Loss Limit"]),
+    },
     computed: false,
   };
 }
@@ -114,7 +141,7 @@ export async function handleStatus(env) {
       for (const a of live) {
         const trades = journal.filter((t) =>
           sameDayOrLater(t.date, a.startDate) && (a.journalTag ? t.tags.includes(a.journalTag) : t.account === "Funded"));
-        Object.assign(a, computeAccount({ startingBalance: a.startingBalance, maxDrawdown: a.maxDrawdown, trades }), { computed: true, updated: now });
+        Object.assign(a, computeAccount({ startingBalance: a.startingBalance, maxDrawdown: a.maxDrawdown, trades, ...a.rules }), { computed: true, updated: now });
         // The app warns by itself when the distance gets small; the flag marks a real breach.
         a.breachAlert = a.distanceToBreach <= 0;
         if (a.breachAlert) a.status = `Breached — balance ${a.balance} reached the floor ${a.breachFloorEquity}.`;
