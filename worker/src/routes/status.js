@@ -7,6 +7,11 @@
 // trailing breach floor, distance to breach and the 50% consistency rule. When the row lists
 // Sessions, trades logged in another session are flagged.
 //
+// A row with a Public Stats Link (Alpha's shared account page) takes its figures from Alpha
+// instead: real balance with fees, every fill, and Alpha's own payout-rule count. Journal
+// trades are still read, to flag off-session trades and days Alpha has but the journal lacks.
+// If Alpha can't be reached, the row falls back to the journal maths.
+//
 // Type marks a row as an Evaluation (a challenge with a pass target) or Funded.
 //
 // Response: { accounts: [...live accounts, evaluations included, oldest start first],
@@ -14,7 +19,8 @@
 // newest non-evaluation row, so a breached funded account still shows as breached. The
 // payout tracker reads only `account`, so evaluations never count as funded }.
 import { json } from "../lib/http.js";
-import { checkbox, date, multiSelect, number, queryDatabase, select, text } from "../lib/notion.js";
+import { checkbox, date, multiSelect, number, queryDatabase, select, text, url } from "../lib/notion.js";
+import { alphaId, fetchAlpha, fromAlpha } from "../lib/alpha.js";
 
 const ACCOUNT_STATUS_DB = "dca09b8e1f2b402fbaab5a01be912356";
 const NY = "America/New_York";
@@ -110,6 +116,7 @@ function fromRow(row) {
     maxDrawdown: number(p["Max Drawdown"]),
     startDate: date(p["Start Date"]),
     journalTag: text(p["Journal Tag"]).trim() || null,
+    publicStats: alphaId(url(p["Public Stats Link"])),
     sessions: multiSelect(p["Sessions"]),
     type: select(p["Type"]) || "Funded",
     rules: {
@@ -141,9 +148,21 @@ export async function handleStatus(env) {
       for (const a of live) {
         const trades = journal.filter((t) =>
           sameDayOrLater(t.date, a.startDate) && (a.journalTag ? t.tags.includes(a.journalTag) : t.account === "Funded"));
-        Object.assign(a, computeAccount({ startingBalance: a.startingBalance, maxDrawdown: a.maxDrawdown, trades, ...a.rules }), { computed: true, updated: now });
+        let figures = null;
+        if (a.publicStats) {
+          try {
+            figures = fromAlpha(await fetchAlpha(a.publicStats), {
+              startingBalance: a.startingBalance, rules: { ...a.rules, maxDrawdown: a.maxDrawdown }, journal: trades, tradingDay,
+            });
+          } catch (err) {
+            a.sourceError = err.message;
+          }
+        }
+        figures ||= { source: "journal", ...computeAccount({ startingBalance: a.startingBalance, maxDrawdown: a.maxDrawdown, trades, ...a.rules }) };
+        Object.assign(a, figures, { computed: true, updated: now });
+        delete a.publicStats;
         // The app warns by itself when the distance gets small; the flag marks a real breach.
-        a.breachAlert = a.distanceToBreach <= 0;
+        a.breachAlert = a.distanceToBreach <= 0 || Boolean(a.breached);
         if (a.breachAlert) a.status = `Breached — balance ${a.balance} reached the floor ${a.breachFloorEquity}.`;
         a.passed = a.type === "Evaluation" && a.profitTarget > 0 && a.currentProfit >= a.profitTarget;
         a.offSession = a.sessions.length

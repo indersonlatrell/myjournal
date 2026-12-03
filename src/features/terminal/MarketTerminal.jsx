@@ -617,11 +617,12 @@ function AccountRiskPanel() {
                 </div>
                 {a.dailyLossRemaining != null && (
                   <div className="flex justify-between text-[10px] font-mono text-text-tertiary">
-                    <span>daily loss left {money(a.dailyLossRemaining, 0)}</span>
+                    <span className={a.dailyLossRemaining <= 0 ? "text-text-error-primary" : undefined}>{a.dailyLossRemaining <= 0 ? "daily loss limit reached" : `daily loss left ${money(a.dailyLossRemaining, 0)}`}</span>
                     <span>{a.bestDayShare == null ? "" : `best day ${a.bestDayShare}% (max ${a.consistencyLimit}%)`}</span>
                   </div>
                 )}
                 {off > 0 && <p className="text-[10px] font-mono text-text-error-primary">{off} trade(s) outside {a.sessions.join("+")}</p>}
+                {a.unjournaled?.length > 0 && <p className="text-[10px] font-mono text-text-error-primary">not in journal: {a.unjournaled.map((d) => d.day.slice(5)).join(", ")}</p>}
               </div>
             );
           })}

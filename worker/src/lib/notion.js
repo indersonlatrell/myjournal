@@ -35,6 +35,7 @@ export const text = (p) =>
   : p.type === "title" ? p.title.map((t) => t.plain_text).join("")
   : p.type === "rich_text" ? p.rich_text.map((t) => t.plain_text).join("")
   : "";
+export const url = (p) => p?.url || "";
 export const select = (p) => p?.select?.name || "";
 export const multiSelect = (p) => (p?.multi_select || []).map((o) => o.name);
 export const checkbox = (p) => p?.checkbox === true;

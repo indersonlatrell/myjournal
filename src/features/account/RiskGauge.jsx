@@ -76,6 +76,12 @@ export function WinningDaysBar({ status }) {
   );
 }
 
+// Where the figures come from: Alpha's shared stats page, or the journal (also when Alpha failed).
+function sourceLabel(status) {
+  if (status.source === "alpha") return "live from Alpha";
+  return status.sourceError ? "from journal (Alpha unreachable)" : null;
+}
+
 const nearBreach = (a) => Boolean(a.breachAlert) || (Number(a.distanceToBreach) > 0 && Number(a.distanceToBreach) < 500);
 
 // One live account inside the list.
@@ -93,13 +99,14 @@ function AccountRow({ status }) {
         <div className="min-w-0">
           <p className="text-body-medium text-text-primary">{shortName(status)}</p>
           <p className="text-caption-1-medium text-text-tertiary">
-            {[status.sessions?.length ? status.sessions.join(" + ") : null, `${status.trades ?? 0} trade${status.trades === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}
+            {[status.sessions?.length ? status.sessions.join(" + ") : null, `${status.trades ?? 0} trade${status.trades === 1 ? "" : "s"}`, sourceLabel(status)].filter(Boolean).join(" · ")}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {isEval && <Chip variant="caption" color="gray">Evaluation</Chip>}
           {alert ? <Chip variant="caption" color="rose">Close to breach</Chip>
             : status.passed ? <Chip variant="caption" color="lime">Target reached</Chip>
+            : status.dailyLossRemaining != null && status.dailyLossRemaining <= 0 ? <Chip variant="caption" color="rose">Done for today</Chip>
             : status.payoutReady ? <Chip variant="caption" color="lime">Payout ready</Chip>
             : <Chip variant="caption" color="lime">Active</Chip>}
         </div>
@@ -108,10 +115,17 @@ function AccountRow({ status }) {
         hint={`Floor ${money(status.breachFloorEquity, 0)} · balance ${money(status.balance, 0)}`} />
       <WinningDaysBar status={status} />
       {status.dailyLossRemaining != null && (
-        <Metric label="Daily loss left today" value={money(status.dailyLossRemaining, 0)}
-          valueClassName={status.dailyLossRemaining <= 0 ? "text-text-error-primary" : undefined} />
+        <Metric label="Daily loss left today" value={status.dailyLossRemaining <= 0 ? "Limit reached" : money(status.dailyLossRemaining, 0)}
+          valueClassName={status.dailyLossRemaining <= 0 ? "text-text-error-primary" : undefined}
+          hint={[status.todayPnl != null && `Today ${money(status.todayPnl, 2)} incl. fees`,
+            status.firmDailyLossRemaining != null && `Alpha's own limit: ${money(status.firmDailyLossRemaining, 0)} left`].filter(Boolean).join(" · ") || undefined} />
       )}
       {target > 0 && <ProgressBar label={isEval ? "Pass target" : "Profit target"} value={progress} description={`${money(current, 0)} of ${money(target, 0)}${isEval ? " to get funded" : ""}`} />}
+      {status.unjournaled?.length > 0 && (
+        <p className="text-caption-1-medium text-text-error-primary">
+          Not in your journal: {status.unjournaled.map((d) => `${d.day} (${d.trades} fill${d.trades === 1 ? "" : "s"}, ${money(d.pnl, 2)})`).join(", ")}
+        </p>
+      )}
       {off > 0 && (
         <p className="text-caption-1-medium text-text-error-primary">
           {off} trade{off === 1 ? "" : "s"} outside {status.sessions.join(" + ")}: {status.offSession.map((t) => t.name).join(", ")}
@@ -125,7 +139,9 @@ function accountsSubtitle(accounts) {
   const evals = accounts.filter((a) => a.type === "Evaluation").length;
   const funded = accounts.length - evals;
   const parts = [funded && `${funded} funded`, evals && `${evals} evaluation${evals === 1 ? "" : "s"}`].filter(Boolean);
-  return `${parts.join(" · ")}, computed from your journal`;
+  const fromAlpha = accounts.filter((a) => a.source === "alpha").length;
+  const source = !fromAlpha ? "computed from your journal" : fromAlpha === accounts.length ? "live from Alpha" : "from Alpha and your journal";
+  return `${parts.join(" · ")}, ${source}`;
 }
 
 export default function RiskGauge({ status, accounts = [], loading }) {
