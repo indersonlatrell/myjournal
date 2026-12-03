@@ -50,11 +50,13 @@ const KEY = gatewayKey();
 const MODELS = ["auto", "gemini-2.5-flash", "qwen2.5-vl-72b"];
 
 const PROMPT = `You transcribe text from trading chart screenshots (NQ/ES futures, TradingView).
-The trader writes their own annotations on the charts: callout boxes and text labels next to drawings,
-such as "SMT with PDL", "H1 FVG", "Swept internal liquidity inside M15 FVG", "Target", "Sellside".
+The trader writes their own annotations on the charts: callout boxes and short text labels next to
+drawings (lines, boxes, arrows).
 
 Copy every annotation the trader wrote, exactly as written (same words, spelling and capitalisation),
-once each, across all screenshots. Do not interpret, summarise, correct or add anything.
+once each, across all screenshots. Only text you can actually read in these images: never add a label
+because it is common in trading or because you expect it. If a screenshot has no annotations, it adds
+nothing. Do not interpret, summarise, correct or add anything.
 Leave out: price-axis numbers, date and time axes, the symbol and header line, app menus and toolbars,
 and the small automatic indicator tags printed along horizontal levels (tiny "PDH", "PDL", "PWL",
 session times like "14:00") unless the trader wrote that word as their own label.
