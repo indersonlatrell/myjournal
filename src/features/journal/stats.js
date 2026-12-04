@@ -191,15 +191,17 @@ export async function fetchMacroIntel() {
 // fails, so treat it as no answer rather than showing it to the trader.
 const FAILED_REPLY = /could not generate a response/i;
 
-export async function askJournal({ question, trades, stats, signal }) {
+export async function askJournal({ question, trades, stats, history, view, insight, signal }) {
   const res = await fetch(WORKER_URL + "chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, trades, stats }),
+    body: JSON.stringify({ question, trades, stats, history, view, insight }),
     signal,
   });
   const json = await res.json();
   const reply = typeof json.reply === "string" ? json.reply.trim() : "";
+  // Groq's free-tier limit: say so, instead of looking like the AI is broken.
+  if (json.busy) throw Object.assign(new Error(json.message || "The AI is busy. Ask again in a minute."), { busy: true });
   if (!json.success || !reply || FAILED_REPLY.test(reply)) return null;
   return reply;
 }

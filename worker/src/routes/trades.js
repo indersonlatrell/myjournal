@@ -93,6 +93,17 @@ function matchesAccount(trade, account) {
   return true;
 }
 
+// Every journal trade with its chart annotations, newest first (used by /chat too).
+export async function loadAllTrades(env) {
+  const pages = await queryDatabase(env, env.NOTION_DATABASE_ID, {
+    sorts: [{ property: "Date & Time", direction: "descending" }],
+  });
+  const analyses = await readAnalyses(env);
+  return pages
+    .map((page) => ({ ...toTrade(page), chart: analyses[page.id]?.annotations?.length && (date(page.properties["Date & Time"]) || "") >= ANALYSE_FROM ? analyses[page.id] : null }))
+    .filter((t) => t.date);
+}
+
 export async function handleTrades(url, env) {
   const range = url.searchParams.get("range") || "30d";
   const account = url.searchParams.get("account") || "all";

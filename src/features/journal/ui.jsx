@@ -84,7 +84,7 @@ export function InlineInsight({ prompt, trades, stats }) {
   useEffect(() => {
     if (!hasTrades) return;
     const controller = new AbortController();
-    askJournal({ question: prompt, trades, stats, signal: controller.signal })
+    askJournal({ question: prompt, trades, stats, insight: true, signal: controller.signal })
       .then((reply) => { if (!controller.signal.aborted) setResult({ request, insight: reply }); })
       .catch(() => { if (!controller.signal.aborted) setResult({ request, insight: null }); });
     return () => controller.abort();

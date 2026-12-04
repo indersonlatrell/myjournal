@@ -131,10 +131,13 @@ export function JournalAI({ data }) {
         question: q,
         trades: data?.trades || [],
         stats: { count: data?.count, winRate: data?.winRate, totalR: data?.totalR, netProfit: data?.netProfit },
+        // Earlier turns, so follow-ups like "and last week?" work. Failed replies are left out.
+        history: messages.filter((m) => !m.failed).map(({ role, text }) => ({ role, text })),
+        view: data ? `${data.account || "all"} trades, range ${data.range || "30d"}` : undefined,
       });
       setMessages((m) => [...m, { role: "assistant", text: reply || UNAVAILABLE, failed: !reply }]);
-    } catch {
-      setMessages((m) => [...m, { role: "assistant", text: "Connection error. Try again.", failed: true }]);
+    } catch (err) {
+      setMessages((m) => [...m, { role: "assistant", text: err?.busy ? err.message : "Connection error. Try again.", failed: true }]);
     } finally {
       setThinking(false);
     }
