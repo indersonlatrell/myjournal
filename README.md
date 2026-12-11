@@ -58,12 +58,12 @@ npm run dev
 
 ### Private weekly reflections
 
-Journal → Setups → Weekreflecties opens a single editable entry for each
+Journal → Weekreflecties opens a single editable entry for each
 Monday–Friday trading week. The owner key and current entry stay in component
 memory. Lock the form after editing. Use the keyboard's dictation if desired.
 
 Before enabling this on a verified deployment, bind a new private D1 database
-as `REFLECTIONS_DB` on the Worker and apply `worker/reflections.sql` to it.
+as `REFLECTIONS_DB` on the Worker and apply `worker/week-review.sql` to it.
 Configure `REFLECTION_ORIGIN` as the exact HTTPS frontend origin. Set
 `REFLECTION_OWNER_KEY` as a Worker secret using 32 cryptographically random
 bytes encoded as 64 lowercase hex digits. Deliver the key privately to the
