@@ -55,3 +55,19 @@ npm run dev
 - **Worker:** `cd worker && npx wrangler deploy`. Secrets (`GROQ_API_KEY`,
   `NOTION_API_KEY`, `NOTION_DATABASE_ID`) are stored in Cloudflare and survive
   deploys. Change one with `npx wrangler secret put GROQ_API_KEY`.
+
+### Private weekly reflections
+
+Journal → Setups → Weekreflecties opens a single editable entry for each
+Monday–Friday trading week. The owner key and current entry stay in component
+memory. Lock the form after editing. Use the keyboard's dictation if desired.
+
+Before enabling this on a verified deployment, bind a new private D1 database
+as `REFLECTIONS_DB` on the Worker and apply `worker/reflections.sql` to it.
+Configure `REFLECTION_ORIGIN` as the exact HTTPS frontend origin. Set
+`REFLECTION_OWNER_KEY` as a Worker secret using 32 cryptographically random
+bytes encoded as 64 lowercase hex digits. Deliver the key privately to the
+owner's password manager. Anyone with the key has owner access. Rotate the
+Worker secret to revoke it. Keep request headers and bodies out of tracing
+and logs. Use separate credentials and storage for previews, with invented
+entries only. No values for these bindings are provided in the public build.

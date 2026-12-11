@@ -7,12 +7,17 @@ import { handleMacro, refreshCalendar } from "./routes/macro.js";
 import { handleStatus } from "./routes/status.js";
 import { handleTrades } from "./routes/trades.js";
 
+import { handleReflections } from "./routes/reflections.js";
+
 export default {
   async fetch(request, env, ctx) {
-    if (request.method === "OPTIONS") return preflight();
+
 
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
+
+    if (path === "/reflections") return handleReflections(request, env);
+    if (request.method === "OPTIONS") return preflight();
 
     try {
       switch (path) {
