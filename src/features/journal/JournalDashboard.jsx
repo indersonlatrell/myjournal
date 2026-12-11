@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RiArrowDownSLine, RiCalendarLine, RiFocus3Line, RiFundsLine, RiLineChartLine, RiMindMap, RiPercentLine, RiPulseLine, RiQuillPenLine, RiRefreshLine, RiShieldCheckLine, RiSparklingLine, RiStackLine } from "@remixicon/react";
+import { RiCalendarLine, RiFocus3Line, RiFundsLine, RiLineChartLine, RiMindMap, RiPercentLine, RiPulseLine, RiQuillPenLine, RiRefreshLine, RiShieldCheckLine, RiSparklingLine, RiStackLine } from "@remixicon/react";
 import { Button } from "@/components/base/buttons/button";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
 import { StatCards } from "@/components/application/dashboard/stat-cards";
@@ -18,7 +18,6 @@ import { DayAnalysisPanel, GoalTracker, MistakesPanel, OneAndDoneTracker, RulesP
 import { JournalAI, MacroPanel, MacroWarningBanner, NextBestAction } from "@/src/features/journal/panels/InsightPanels";
 import { UpcomingEvents } from "@/src/features/journal/panels/UpcomingEvents";
 
-const SECTIONS_KEY = "myjournal_sections";
 
 const RANGES = [
   { label: "7D",  value: "7d"  },
@@ -35,22 +34,18 @@ const ACCOUNTS = [
 // ─── Collapsible Section ───────────────────────────────────────────────────
 const SECTION_ICONS = { performance: RiLineChartLine, setups: RiFocus3Line, psychology: RiMindMap, ai: RiSparklingLine, reflections: RiQuillPenLine };
 
-function Section({ id, title, subtitle, children, openSections, toggleSection }) {
-  const isOpen = openSections[id] !== false;
+function Section({ id, title, subtitle, children }) {
   const SectionIcon = SECTION_ICONS[id];
   return (
     <section id={id} className="dashboard-section flex flex-col gap-4" aria-labelledby={`${id}-title`}>
-      <Button variant="ghost" onClick={() => toggleSection(id)} aria-expanded={isOpen} aria-controls={`${id}-content`} className="section-toggle">
-        <span className="section-heading">
-          <span className="section-icon"><SectionIcon size={18} /></span>
-          <span className="flex flex-col items-start">
-            <span id={`${id}-title`} className="text-title-3-medium text-text-primary">{title}</span>
-            <span className="section-subtitle text-body-2-regular text-text-tertiary">{subtitle}</span>
-          </span>
+      <div className="section-heading">
+        <span className="section-icon"><SectionIcon size={18} /></span>
+        <span className="flex flex-col items-start">
+          <h1 id={`${id}-title`} className="text-title-3-medium text-text-primary">{title}</h1>
+          <span className="section-subtitle text-body-2-regular text-text-tertiary">{subtitle}</span>
         </span>
-        <RiArrowDownSLine size={20} className={cx("section-chevron", isOpen && "is-open")} />
-      </Button>
-      {isOpen && <div id={`${id}-content`} className="flex flex-col gap-4">{children}</div>}
+      </div>
+      <div id={`${id}-content`} className="flex flex-col gap-4">{children}</div>
     </section>
   );
 }
@@ -64,7 +59,7 @@ function AccountToggle({ account, onChange }) {
 }
 
 // ─── Main Dashboard ────────────────────────────────────────────────────────
-export default function JournalDashboard({ navigationRequest }) {
+export default function JournalDashboard({ page = "overview", onNavigate }) {
   const requestId = useRef(0);
   const [lastUpdated, setLastUpdated] = useState(null);
   const [range, setRange] = useState("30d");
@@ -72,34 +67,6 @@ export default function JournalDashboard({ navigationRequest }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [openSections, setOpenSections] = useState(() => {
-    try { return JSON.parse(localStorage.getItem(SECTIONS_KEY) || "{}"); }
-    catch { return {}; }
-  });
-
-  function toggleSection(id) {
-    setOpenSections(prev => {
-      const updated = { ...prev, [id]: prev[id] === false ? true : false };
-      localStorage.setItem(SECTIONS_KEY, JSON.stringify(updated));
-      return updated;
-    });
-  }
-
-  useEffect(() => {
-    if (!navigationRequest) return;
-    const id = navigationRequest.id;
-    if (id !== "overview") {
-      // Expand the section requested by the separate workspace navigation.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setOpenSections(prev => ({ ...prev, [id]: true }));
-    }
-    const frame = requestAnimationFrame(() => {
-      const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
-      if (id === "overview") window.scrollTo({ top: 0, behavior });
-      else document.getElementById(id)?.scrollIntoView({ behavior, block: "start" });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [navigationRequest]);
 
   // Macro state
   const [macro, setMacro] = useState(null);
@@ -154,36 +121,34 @@ export default function JournalDashboard({ navigationRequest }) {
   const rangeLabel = { "7d": "last 7 days", "30d": "last 30 days", "90d": "last 90 days", "ytd": "year to date" }[range];
   const isFunded = account === "funded";
 
-  const openPsychology = () => {
-    setOpenSections((prev) => ({ ...prev, psychology: true }));
-    requestAnimationFrame(() => document.getElementById("psychology")?.scrollIntoView({ behavior: "smooth" }));
-  };
+  const openPsychology = () => onNavigate?.("psychology");
 
   return (
     <main id="overview" className="journal-dashboard">
       <div className="dashboard-content flex flex-col gap-6">
-        <header className="dashboard-header">
+        {page === "overview" && <header className="dashboard-header">
           <div>
             <div className="page-kicker text-body-2-medium"><span className="live-indicator" /> YOUR TRADING WORKSPACE</div>
             <h1 className="text-display-3-medium">Trading Performance<span className="heading-dot">.</span></h1>
             <p className="text-body-regular text-text-secondary">A clear view of your edge. Every trade, every decision.</p>
           </div>
           <div className="header-context"><span className="account-badge"><RiShieldCheckLine size={15} />{isFunded ? "Funded account" : "Personal account"}</span><span className="text-body-2-regular text-text-secondary">{data ? `${data.count} trades in this period` : loading ? "Syncing your journal…" : "Awaiting trade data"}</span></div>
-        </header>
-        <div className="dashboard-toolbar glass-panel">
+        </header>}
+        {page !== "reflections" && <div className="dashboard-toolbar glass-panel">
           <div className="toolbar-group"><span className="toolbar-label text-body-2-medium">Account</span><AccountToggle account={account} onChange={setAccount} /></div>
           <div className="toolbar-group range-group"><RiCalendarLine size={17} className="text-foreground-icon-secondary" /><SegmentedControl aria-label="Date range" selectedKeys={new Set([range])} onSelectionChange={(keys) => setRange([...keys][0])}>{RANGES.map(r => <SegmentedControlItem key={r.value} id={r.value}>{r.label}</SegmentedControlItem>)}</SegmentedControl></div>
           <div className="toolbar-sync"><span className={cx("sync-status text-body-2-regular", error && "sync-error")} role="status"><span />{loading ? "Syncing…" : error ? "Sync unavailable" : `Synced ${lastUpdated?.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) || ""}`}</span><Button variant="secondary" iconOnly leadingIcon={RiRefreshLine} aria-label="Refresh trade data" title="Refresh trade data" disabled={loading} onClick={() => loadData(range, account)} className={cx(loading && "refresh-loading")} /></div>
-        </div>
+        </div>}
 
         {!warningDismissed && macro?.todayWarning && (
           <MacroWarningBanner warning={macro.todayWarning} onDismiss={() => setWarningDismissed(true)} />
         )}
 
-        {error && (
+        {page !== "reflections" && error && (
           <p role="alert" className="rounded-2xl border border-border-error-default bg-background-tertiary-error px-4 py-3 text-body-2-regular text-text-error-primary">{error}</p>
         )}
 
+        {page === "overview" && <>
         <div aria-busy={loading} aria-label="Trading summary">
           {loading ? <div className="metric-skeleton-grid">{[1, 2, 3, 4].map(i => <div key={i} className="glass-panel metric-skeleton"><span /><span /><span /></div>)}</div> : <StatCards className="journal-stats" stats={[
             { icon: RiFundsLine, label: "Net P&L", value: data ? signedUSD(netPnl) : "N/A", valueTone: netPnl < 0 ? "negative" : netPnl > 0 ? "positive" : undefined, delta: data ? `${data.count} trades` : "No data", deltaColor: netPnl < 0 ? "rose" : "neutral" },
@@ -204,8 +169,9 @@ export default function JournalDashboard({ navigationRequest }) {
         </div>
 
         <UpcomingEvents macro={macro} loading={macroLoading} error={macroError} />
+        </>}
 
-        <Section id="performance" title="Performance" subtitle="Your results, at a glance" openSections={openSections} toggleSection={toggleSection}>
+        {page === "performance" && <Section id="performance" title="Performance" subtitle="Your results, at a glance">
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
             <EquityPanel data={data} netPnl={netPnl} equityCurve={equityCurve} loading={loading} rangeLabel={rangeLabel} />
             <div className="flex flex-col gap-4 [&>*:last-child]:flex-1">
@@ -216,9 +182,9 @@ export default function JournalDashboard({ navigationRequest }) {
           <StreakStrip streak={streak} data={data} loading={loading} />
           <MonthlyPnl trades={data?.trades} loading={loading} />
           <WeeklySummary trades={data?.trades} loading={loading} />
-        </Section>
+        </Section>}
 
-        <Section id="setups" title="Setups" subtitle="Setup stats, win rate, expectancy, trade log" openSections={openSections} toggleSection={toggleSection}>
+        {page === "setups" && <Section id="setups" title="Setups" subtitle="Setup stats, win rate, expectancy, trade log">
           <div className="grid gap-4 xl:grid-cols-2">
             <SetupsPanel data={data} loading={loading} />
             <WinRateChart data={data} loading={loading} />
@@ -226,9 +192,9 @@ export default function JournalDashboard({ navigationRequest }) {
           <SessionPanel trades={data?.trades} loading={loading} />
           <ConfluencePanel trades={data?.trades} loading={loading} />
           <ChartAnnotationsPanel trades={data?.trades} loading={loading} />
-        </Section>
+        </Section>}
 
-        <Section id="psychology" title="Psychology" subtitle="Trade quality, day analysis, mistakes, rules, goals" openSections={openSections} toggleSection={toggleSection}>
+        {page === "psychology" && <Section id="psychology" title="Psychology" subtitle="Trade quality, day analysis, mistakes, rules, goals">
           {/* Two balanced columns: cards flow top to bottom so neither side leaves a gap */}
           <div className="gap-4 xl:columns-2 [&>*]:mb-4 [&>*]:break-inside-avoid">
             <TradeQualityPanel data={data} loading={loading} />
@@ -238,15 +204,15 @@ export default function JournalDashboard({ navigationRequest }) {
             <RulesPanel />
           </div>
           <OneAndDoneTracker trades={data?.trades} />
-        </Section>
+        </Section>}
 
-        <Section id="ai" title="AI Insights" subtitle="Ask questions about your own trade data" openSections={openSections} toggleSection={toggleSection}>
+        {page === "ai" && <Section id="ai" title="AI Insights" subtitle="Ask questions about your own trade data">
           <JournalAI data={data} />
-        </Section>
+        </Section>}
 
-        <Section id="reflections" title="Weekreflecties" subtitle="Privé: alleen toegankelijk met je eigenaarsleutel" openSections={openSections} toggleSection={toggleSection}>
+        {page === "reflections" && <Section id="reflections" title="Weekreflecties" subtitle="Privé: alleen toegankelijk met je eigenaarsleutel">
           <WeekReflections />
-        </Section>
+        </Section>}
 
         <footer className="dashboard-footer text-body-2-regular"><span>MyJournal. Built around your process.</span><span>Trade data from Notion</span></footer>
       </div>

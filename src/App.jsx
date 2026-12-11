@@ -7,6 +7,7 @@ import JournalDashboard from "@/src/features/journal/JournalDashboard";
 
 const MarketTerminal = lazy(() => import("@/src/features/terminal/MarketTerminal"));
 const VIEW_KEY = "myjournal_active_view";
+const SECTION_KEY = "myjournal_active_section";
 const NAV_ITEMS = [
   { id: "overview", label: "Overview", icon: RiDashboardLine },
   { id: "performance", label: "Performance", icon: RiLineChartLine },
@@ -18,8 +19,10 @@ const NAV_ITEMS = [
 
 export default function App() {
   const [view, setView] = useState(() => localStorage.getItem(VIEW_KEY) === "terminal" ? "terminal" : "journal");
-  const [section, setSection] = useState("overview");
-  const [navigationRequest, setNavigationRequest] = useState(null);
+  const [section, setSection] = useState(() => {
+    const saved = localStorage.getItem(SECTION_KEY);
+    return NAV_ITEMS.some(item => item.id === saved) ? saved : "overview";
+  });
 
   function switchView(value) {
     setView(value);
@@ -30,7 +33,8 @@ export default function App() {
   function navigate(id) {
     if (view !== "journal") switchView("journal");
     setSection(id);
-    setNavigationRequest({ id, time: Date.now() });
+    localStorage.setItem(SECTION_KEY, id);
+    window.scrollTo({ top: 0 });
   }
 
   return (
@@ -73,7 +77,7 @@ export default function App() {
             <ButtonLink href="https://www.notion.so" target="_blank" rel="noreferrer" variant="secondary" trailingIcon={RiArrowRightUpLine} className="notion-link">Open Notion</ButtonLink>
           </div>
         </div>
-        {view === "journal" ? <JournalDashboard navigationRequest={navigationRequest} /> : (
+        {view === "journal" ? <JournalDashboard page={section} onNavigate={navigate} /> : (
           <Suspense fallback={<div className="glass-panel p-8 text-body-regular" role="status">Loading market terminal…</div>}><MarketTerminal /></Suspense>
         )}
       </div>
