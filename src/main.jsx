@@ -5,6 +5,9 @@ import { DirectionProvider } from '@/components/foundations/direction/direction'
 import { MotionConfig } from 'framer-motion'
 import '@/src/styles/app.css'
 import App from './App.jsx'
+import { installWorkerAuth } from '@/src/lib/workerAuth'
+
+installWorkerAuth()
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

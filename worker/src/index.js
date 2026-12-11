@@ -1,4 +1,5 @@
 // myjournal Worker: routes requests to one handler per feature.
+import { checkAuth } from "./lib/auth.js";
 import { json, preflight } from "./lib/http.js";
 import { handleAnalyze } from "./routes/chartAnalysis.js";
 import { handleChat } from "./routes/chat.js";
@@ -15,8 +16,15 @@ export default {
 
     if (request.method === "OPTIONS") return preflight();
 
+    // Everything is private except the chart-analysis routes, which use ANALYZE_TOKEN.
+    if (path !== "/analyze" && !path.startsWith("/analyze/")) {
+      const denied = await checkAuth(request, env);
+      if (denied) return json({ success: false, message: denied.message }, denied.status);
+    }
+
     try {
       switch (path) {
+        case "/session": return json({ success: true });
         case "/status": return await handleStatus(env);
         case "/macro": return await handleMacro(env);
         case "/chat": return await handleChat(request, env);

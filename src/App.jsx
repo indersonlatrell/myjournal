@@ -1,9 +1,11 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useState, useSyncExternalStore } from "react";
 import { RiArrowRightUpLine, RiBookOpenLine, RiDashboardLine, RiFundsBoxLine, RiLineChartLine, RiMindMap, RiQuillPenLine, RiSparklingLine } from "@remixicon/react";
 import { Button, ButtonLink } from "@/components/base/buttons/button";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
 import { cx } from "@/utils/cx";
 import JournalDashboard from "@/src/features/journal/JournalDashboard";
+import LockScreen from "@/src/features/auth/LockScreen";
+import { getPassword, subscribe } from "@/src/lib/workerAuth";
 
 const MarketTerminal = lazy(() => import("@/src/features/terminal/MarketTerminal"));
 const VIEW_KEY = "myjournal_active_view";
@@ -17,7 +19,7 @@ const NAV_ITEMS = [
   { id: "reflections", label: "Weekreflecties", icon: RiQuillPenLine },
 ];
 
-export default function App() {
+function Workspace() {
   const [view, setView] = useState(() => localStorage.getItem(VIEW_KEY) === "terminal" ? "terminal" : "journal");
   const [section, setSection] = useState(() => {
     const saved = localStorage.getItem(SECTION_KEY);
@@ -83,4 +85,10 @@ export default function App() {
       </div>
     </div>
   );
+}
+
+// Nothing of the workspace is mounted, and so nothing is requested, until a password is stored.
+export default function App() {
+  const unlocked = useSyncExternalStore(subscribe, () => !!getPassword());
+  return unlocked ? <Workspace /> : <LockScreen />;
 }
