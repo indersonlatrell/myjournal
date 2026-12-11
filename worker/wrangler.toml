@@ -32,8 +32,7 @@ id = "f977bd4f83b2437883e190f4120023a1"
 [triggers]
 crons = ["*/30 * * * *"]
 
-# Weekly review: one page per week in the Notion database "Weekly Performance Review"
-# (src/routes/weekReview.js). The Notion integration behind NOTION_API_KEY must be
-# connected to that database.
+# Bind a verified, dedicated D1 database as REFLECTIONS_DB before enabling.
+# Set REFLECTION_OWNER_KEY as an independent Worker secret.
 [vars]
-WEEKREVIEW_DATABASE_ID = "3cd73226-c3a1-4c03-8f45-61f995839881"
+REFLECTION_ORIGIN = "https://myjournal-6nce.onrender.com"

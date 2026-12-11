@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { TextArea, TextField } from "react-aria-components";
-import { RiArrowLeftSLine, RiArrowRightSLine, RiArrowRightUpLine, RiMicLine, RiStopCircleLine } from "@remixicon/react";
-import { Button, ButtonLink } from "@/components/base/buttons/button";
+import { RiArrowLeftSLine, RiArrowRightSLine } from "@remixicon/react";
+import { Button } from "@/components/base/buttons/button";
+import { Input } from "@/components/base/input/input";
 import { Label } from "@/components/base/input/label";
 import { Skeleton } from "@/components/base/skeleton/skeleton";
 import { cx } from "@/utils/cx";
@@ -9,9 +10,7 @@ import { WORKER_URL } from "../../config";
 import { signedR, signedUSD, toneClass } from "@/src/features/journal/format";
 import { Metric, Panel, Tile } from "@/src/features/journal/ui";
 
-const ENDPOINT = new URL("week-review", WORKER_URL);
-const draftKey = (week) => "myjournal_weekreview_draft_" + week;
-
+const ENDPOINT = new URL("private-week-review", WORKER_URL);
 // `id` must match the ids in worker/src/routes/weekReview.js.
 const GUIDED = [
   { id: "worked", label: "Wat werkte goed?", hint: "Setups, momenten, gedrag dat je moet herhalen." },
@@ -70,52 +69,48 @@ function Field({ label, hint, value, onChange, rows = 4, className, children }) 
   );
 }
 
-// Dictation through the browser's speech recognition. Hidden where it isn't supported.
-function useDictation(onText) {
-  const [listening, setListening] = useState(false);
-  const recognition = useRef(null);
-  const Supported = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
-
-  const stop = useCallback(() => { recognition.current?.stop(); }, []);
-  const start = useCallback(() => {
-    if (!Supported) return;
-    const rec = new Supported();
-    rec.lang = "nl-NL";
-    rec.continuous = true;
-    rec.interimResults = false;
-    rec.onresult = (event) => {
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        if (event.results[i].isFinal) onText(event.results[i][0].transcript.trim());
-      }
-    };
-    rec.onend = () => setListening(false);
-    rec.onerror = () => setListening(false);
-    recognition.current = rec;
-    rec.start();
-    setListening(true);
-  }, [Supported, onText]);
-
-  useEffect(() => () => recognition.current?.abort(), []);
-  return { supported: !!Supported, listening, start, stop };
+export default function WeekReflections() {
+  const [candidate, setCandidate] = useState("");
+  const [key, setKey] = useState("");
+  const [message, setMessage] = useState("");
+  const lock = useCallback((reason = "") => {
+    setKey("");
+    setCandidate("");
+    setMessage(reason);
+  }, []);
+  if (key) return <ReviewEditor ownerKey={key} lock={lock} />;
+  return <form className="grid gap-3" onSubmit={event => {
+    event.preventDefault();
+    setKey(candidate);
+    setCandidate("");
+  }}>
+    <Input label="Eigenaarsleutel" type="password" value={candidate} onChange={setCandidate} autoComplete="off" />
+    <Button type="submit" disabled={!candidate}>Open privéreflecties</Button>
+    <p role="status">{message}</p>
+  </form>;
 }
 
-export default function WeekReflections() {
+function ReviewEditor({ ownerKey, lock }) {
   const thisWeek = monday(new Date());
   const [week, setWeek] = useState(thisWeek);
   const [fields, setFields] = useState({});
   const [rating, setRating] = useState(null);
   const [stats, setStats] = useState(null);
-  const [notionUrl, setNotionUrl] = useState(null);
+  const [revision, setRevision] = useState(null);
   const [state, setState] = useState("loading"); // loading | idle | saving | error
   const [message, setMessage] = useState("");
   const [dirty, setDirty] = useState(false);
-  const [loadedWeek, setLoadedWeek] = useState(null);
-  const weekRef = useRef(week);
+
 
   function goToWeek(target) {
     if (target === week) return;
     setState("loading");
-    setLoadedWeek(null);
+    if (dirty && !window.confirm("Niet-opgeslagen wijzigingen verwerpen?")) return;
+    setRevision(null);
+    setFields({});
+    setRating(null);
+    setStats(null);
+    setDirty(false);
     setMessage("");
     setWeek(target);
   }
@@ -126,87 +121,60 @@ export default function WeekReflections() {
     setMessage("");
   }, []);
 
-  const dictation = useDictation(useCallback((text) => {
-    setFields((prev) => ({ ...prev, story: ((prev.story || "") + " " + text).trim() }));
-    setDirty(true);
-  }, []));
-
-  // Keep an unsaved draft per week, so switching week or closing the tab loses nothing.
   useEffect(() => {
-    if (!dirty || loadedWeek !== week) return;
-    try { localStorage.setItem(draftKey(week), JSON.stringify({ fields, rating })); } catch { /* storage unavailable */ }
-  }, [dirty, fields, rating, week, loadedWeek]);
-
-  useEffect(() => {
-    weekRef.current = week;
     const controller = new AbortController();
-    (async () => {
+    async function load() {
       try {
         const url = new URL(ENDPOINT);
         url.searchParams.set("week", week);
-        const response = await fetch(url, { signal: controller.signal, cache: "no-store" });
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok) {
-          setStats(null);
-          setNotionUrl(null);
-          setState("error");
-          setMessage(result.code === "notion_access"
-            ? "Notion geeft de Worker nog geen toegang tot Weekly Performance Review. Verbind de integratie met die database."
-            : "Kon deze week niet laden uit Notion.");
-          return;
-        }
-        let draft = null;
-        try { draft = JSON.parse(localStorage.getItem(draftKey(week)) || "null"); } catch { /* ignore */ }
+        const response = await fetch(url, { signal: controller.signal, cache: "no-store", redirect: "error",
+          headers: { "X-Reflection-Key": ownerKey } });
+        if (controller.signal.aborted) return;
+        if (response.status === 403) { lock("Toegang geweigerd."); return; }
+        if (!response.ok) throw new Error();
+        const result = await response.json();
+        if (controller.signal.aborted) return;
+        if (!Number.isSafeInteger(result.revision) || result.revision < 0 || !result.fields) throw new Error();
+        setFields(result.fields);
+        setRating(result.rating);
         setStats(result.stats);
-        setNotionUrl(result.url);
-        if (draft) {
-          setFields(draft.fields || {});
-          setRating(draft.rating ?? null);
-          setDirty(true);
-          setMessage("Niet-opgeslagen concept teruggezet.");
-        } else {
-          setFields(result.fields || {});
-          setRating(result.rating ?? null);
-          setDirty(false);
-        }
-        setLoadedWeek(week);
+        setRevision(result.revision);
         setState("idle");
-      } catch (error) {
-        if (error.name === "AbortError") return;
-        setState("error");
-        setMessage("Geen verbinding. Je tekst blijft bewaard op dit apparaat.");
+      } catch {
+        if (!controller.signal.aborted) lock("De privéopslag is niet beschikbaar.");
       }
-    })();
+    }
+    load();
     return () => controller.abort();
-  }, [week]);
+  }, [week, ownerKey, lock]);
 
   async function save() {
-    const target = week;
     setState("saving");
     setMessage("");
     try {
-      const response = await fetch(ENDPOINT, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ week: target, rating, fields }),
+      const url = new URL(ENDPOINT);
+      url.searchParams.set("week", week);
+      const response = await fetch(url, {
+        method: "PUT", cache: "no-store", redirect: "error",
+        headers: { "Content-Type": "application/json", "X-Reflection-Key": ownerKey },
+        body: JSON.stringify({ revision, rating, fields }),
       });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        setState("error");
-        setMessage(result.code === "notion_access"
-          ? "Notion geeft de Worker nog geen toegang tot Weekly Performance Review."
-          : "Opslaan mislukt. Je tekst staat nog hier, probeer het opnieuw.");
+      if (response.status === 403) { lock("Toegang geweigerd."); return; }
+      if (response.status === 409) {
+        setState("conflict");
+        setMessage("Deze week is elders gewijzigd. Kopieer je concept en heropen de week.");
         return;
       }
-      try { localStorage.removeItem(draftKey(target)); } catch { /* ignore */ }
-      if (weekRef.current !== target) return;
-      setNotionUrl(result.url);
+      if (!response.ok) throw new Error();
+      const result = await response.json();
+      if (result.revision !== revision + 1) throw new Error();
+      setRevision(result.revision);
       setDirty(false);
       setState("idle");
-      setMessage("Opgeslagen in Notion.");
+      setMessage("Privé opgeslagen.");
     } catch {
       setState("error");
-      setMessage("Geen verbinding. Je tekst blijft bewaard op dit apparaat.");
+      setMessage("Opslaan mislukt. Je concept staat nog in dit scherm.");
     }
   }
 
@@ -216,13 +184,13 @@ export default function WeekReflections() {
   const winRate = stats?.trades ? Math.round((stats.wins / stats.trades) * 100) : null;
 
   return (
-    <div lang="nl" className="flex min-w-0 flex-col gap-4">
+    <fieldset disabled={busy} lang="nl" className="flex min-w-0 flex-col gap-4">
       <Panel
         title={isCurrent ? "Deze week" : "Week"}
         subtitle={weekLabel(week)}
         action={<>
           <Button variant="secondary" size="small" iconOnly leadingIcon={RiArrowLeftSLine} aria-label="Vorige week" onClick={() => goToWeek(shift(week, -7))} />
-          <Button variant="secondary" size="small" disabled={isCurrent} onClick={() => goToWeek(thisWeek)}>Vandaag</Button>
+          <Button variant="secondary" size="small" disabled={busy || isCurrent} onClick={() => goToWeek(thisWeek)}>Vandaag</Button>
           <Button variant="secondary" size="small" iconOnly leadingIcon={RiArrowRightSLine} aria-label="Volgende week" onClick={() => goToWeek(shift(week, 7))} />
         </>}
       >
@@ -236,7 +204,7 @@ export default function WeekReflections() {
         ) : null}
       </Panel>
 
-      <Panel title="Hoe was je week?" subtitle="Vertel het in je eigen woorden. Typ, of gebruik de microfoon.">
+      <Panel title="Hoe was je week?" subtitle="Vertel het in je eigen woorden. Typ of gebruik de dicteerfunctie van je toetsenbord.">
         <div className="flex flex-col gap-2">
           <Label>Cijfer voor je week</Label>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Cijfer voor je week van 1 tot 10">
@@ -246,14 +214,7 @@ export default function WeekReflections() {
             ))}
           </div>
         </div>
-        <Field label="Mijn week" rows={7} value={fields.story || ""} onChange={(v) => setField("story", v)}>
-          {dictation.supported && (
-            <Button variant="secondary" size="small" leadingIcon={dictation.listening ? RiStopCircleLine : RiMicLine}
-              onClick={dictation.listening ? dictation.stop : dictation.start}>
-              {dictation.listening ? "Stop" : "Spreek in"}
-            </Button>
-          )}
-        </Field>
+        <Field label="Mijn week" rows={7} value={fields.story || ""} onChange={(v) => setField("story", v)} />
       </Panel>
 
       <Panel title="Wat leerde je?" subtitle="Kort is genoeg. Laat leeg wat niet past.">
@@ -281,15 +242,15 @@ export default function WeekReflections() {
 
       <div className="glass-panel flex flex-wrap items-center justify-between gap-3 p-4">
         <p role="status" className={cx("text-body-2-regular", state === "error" ? "text-text-error-primary" : "text-text-secondary")}>
-          {state === "saving" ? "Opslaan…" : message || (dirty ? "Wijzigingen nog niet opgeslagen." : notionUrl ? "Staat in Notion." : "Nog niet opgeslagen.")}
+          {state === "saving" ? "Opslaan…" : message || (dirty ? "Wijzigingen nog niet opgeslagen." : revision > 0 ? "Privé opgeslagen." : "Nog niet opgeslagen.")}
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          {notionUrl && (
-            <ButtonLink href={notionUrl} target="_blank" rel="noreferrer" variant="secondary" trailingIcon={RiArrowRightUpLine}>Open in Notion</ButtonLink>
-          )}
-          <Button disabled={busy || !hasContent || state === "error" && !dirty} onClick={save}>Opslaan in Notion</Button>
+          <Button variant="secondary" onClick={() => {
+            if (!dirty || window.confirm("Niet-opgeslagen wijzigingen verwerpen?")) lock();
+          }}>Vergrendelen</Button>
+          <Button disabled={busy || revision === null || !dirty || !hasContent || state === "conflict"} onClick={save}>Privé opslaan</Button>
         </div>
       </div>
-    </div>
+    </fieldset>
   );
 }
