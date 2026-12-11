@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RiArrowDownSLine, RiCalendarLine, RiFocus3Line, RiFundsLine, RiLineChartLine, RiMindMap, RiPercentLine, RiPulseLine, RiRefreshLine, RiShieldCheckLine, RiSparklingLine, RiStackLine } from "@remixicon/react";
+import { RiArrowDownSLine, RiCalendarLine, RiFocus3Line, RiFundsLine, RiLineChartLine, RiMindMap, RiPercentLine, RiPulseLine, RiQuillPenLine, RiRefreshLine, RiShieldCheckLine, RiSparklingLine, RiStackLine } from "@remixicon/react";
 import { Button } from "@/components/base/buttons/button";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
 import { StatCards } from "@/components/application/dashboard/stat-cards";
@@ -12,6 +12,7 @@ import { buildEquityCurve, calcStreak, fetchMacroIntel, fetchTrades } from "@/sr
 import { EquityPanel, MonthlyPnl, PayoutTracker, ProcessCard, StreakStrip, WeeklySummary } from "@/src/features/journal/panels/PerformancePanels";
 import { ChartAnnotationsPanel } from "@/src/features/journal/panels/ChartAnnotationsPanel";
 import { ConfluencePanel, SetupsPanel, WinRateChart } from "@/src/features/journal/panels/SetupPanels";
+import WeekReflections from "@/src/features/journal/WeekReflections";
 import { SessionPanel } from "@/src/features/journal/panels/SessionPanel";
 import { DayAnalysisPanel, GoalTracker, MistakesPanel, OneAndDoneTracker, RulesPanel, TradeQualityPanel } from "@/src/features/journal/panels/PsychologyPanels";
 import { JournalAI, MacroPanel, MacroWarningBanner, NextBestAction } from "@/src/features/journal/panels/InsightPanels";
@@ -32,7 +33,7 @@ const ACCOUNTS = [
 ];
 
 // ─── Collapsible Section ───────────────────────────────────────────────────
-const SECTION_ICONS = { performance: RiLineChartLine, setups: RiFocus3Line, psychology: RiMindMap, ai: RiSparklingLine };
+const SECTION_ICONS = { performance: RiLineChartLine, setups: RiFocus3Line, psychology: RiMindMap, ai: RiSparklingLine, reflections: RiQuillPenLine };
 
 function Section({ id, title, subtitle, children, openSections, toggleSection }) {
   const isOpen = openSections[id] !== false;
@@ -241,6 +242,10 @@ export default function JournalDashboard({ navigationRequest }) {
 
         <Section id="ai" title="AI Insights" subtitle="Ask questions about your own trade data" openSections={openSections} toggleSection={toggleSection}>
           <JournalAI data={data} />
+        </Section>
+
+        <Section id="reflections" title="Weekreflecties" subtitle="Privé: alleen toegankelijk met je eigenaarsleutel" openSections={openSections} toggleSection={toggleSection}>
+          <WeekReflections />
         </Section>
 
         <footer className="dashboard-footer text-body-2-regular"><span>MyJournal. Built around your process.</span><span>Trade data from Notion</span></footer>

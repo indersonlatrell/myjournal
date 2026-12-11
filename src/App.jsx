@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from "react";
-import { RiArrowRightUpLine, RiBookOpenLine, RiDashboardLine, RiFundsBoxLine, RiLineChartLine, RiMindMap, RiSparklingLine } from "@remixicon/react";
+import { RiArrowRightUpLine, RiBookOpenLine, RiDashboardLine, RiFundsBoxLine, RiLineChartLine, RiMindMap, RiQuillPenLine, RiSparklingLine } from "@remixicon/react";
 import { Button, ButtonLink } from "@/components/base/buttons/button";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
 import { cx } from "@/utils/cx";
@@ -13,6 +13,7 @@ const NAV_ITEMS = [
   { id: "setups", label: "Setups", icon: RiFundsBoxLine },
   { id: "psychology", label: "Psychology", icon: RiMindMap },
   { id: "ai", label: "AI Insights", icon: RiSparklingLine },
+  { id: "reflections", label: "Weekreflecties", icon: RiQuillPenLine },
 ];
 
 export default function App() {

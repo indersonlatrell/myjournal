@@ -1,4 +1,3 @@
-import WeekReflections from "../WeekReflections";
 import { useMemo } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { RiBarChartBoxLine, RiFocus3Line, RiNodeTree } from "@remixicon/react";
@@ -81,7 +80,6 @@ export function SetupsPanel({ data, loading }) {
         <TabList aria-label="Setup views">
           <Tab id="setups">Setup stats</Tab>
           <Tab id="trades" count={data?.trades?.length || undefined}>Trade log</Tab>
-          <Tab id="reflections">Weekreflecties</Tab>
         </TabList>
         <TabPanel id="setups" className="flex flex-col gap-4 pt-2">
           {loading ? <SkeletonStack /> : data?.setupStats?.length ? (
@@ -96,7 +94,6 @@ export function SetupsPanel({ data, loading }) {
         <TabPanel id="trades" className="pt-2">
           <TradeLog trades={data?.trades} loading={loading} />
         </TabPanel>
-        <TabPanel id="reflections" className="pt-2"><WeekReflections /></TabPanel>
       </Tabs>
     </Panel>
   );
