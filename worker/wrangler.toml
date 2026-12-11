@@ -32,12 +32,8 @@ id = "f977bd4f83b2437883e190f4120023a1"
 [triggers]
 crons = ["*/30 * * * *"]
 
-# Private weekly reflections (src/routes/reflections.js). Schema: reflections.sql.
-# Also needs the secret REFLECTION_OWNER_KEY and the var REFLECTION_ORIGIN.
-[[d1_databases]]
-binding = "REFLECTIONS_DB"
-database_name = "myjournal-reflections"
-database_id = "869dd8b3-0107-4af1-b749-0922852579bc"
-
+# Weekly review: one page per week in the Notion database "Weekly Performance Review"
+# (src/routes/weekReview.js). The Notion integration behind NOTION_API_KEY must be
+# connected to that database.
 [vars]
-REFLECTION_ORIGIN = "https://myjournal-6nce.onrender.com"
+WEEKREVIEW_DATABASE_ID = "3cd73226-c3a1-4c03-8f45-61f995839881"

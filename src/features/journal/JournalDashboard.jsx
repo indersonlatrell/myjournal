@@ -210,7 +210,7 @@ export default function JournalDashboard({ page = "overview", onNavigate }) {
           <JournalAI data={data} />
         </Section>}
 
-        {page === "reflections" && <Section id="reflections" title="Weekreflecties" subtitle="Privé: alleen toegankelijk met je eigenaarsleutel">
+        {page === "reflections" && <Section id="reflections" title="Weekreflecties" subtitle="Blik terug op je week. Je antwoorden gaan naar Weekly Performance Review in Notion">
           <WeekReflections />
         </Section>}
 

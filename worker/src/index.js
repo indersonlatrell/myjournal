@@ -6,17 +6,13 @@ import { handleFutures } from "./routes/futures.js";
 import { handleMacro, refreshCalendar } from "./routes/macro.js";
 import { handleStatus } from "./routes/status.js";
 import { handleTrades } from "./routes/trades.js";
-
-import { handleReflections } from "./routes/reflections.js";
+import { handleWeekReview } from "./routes/weekReview.js";
 
 export default {
   async fetch(request, env, ctx) {
-
-
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
 
-    if (path === "/reflections") return handleReflections(request, env);
     if (request.method === "OPTIONS") return preflight();
 
     try {
@@ -28,6 +24,7 @@ export default {
         case "/analyze/pending":
         case "/analyze/result": return await handleAnalyze(request, env, path);
         case "/futures": return await handleFutures(url, ctx);
+        case "/week-review": return await handleWeekReview(request, env);
         case "/": return await handleTrades(url, env);
         default: return json({ success: false, message: "Not found" }, 404);
       }
