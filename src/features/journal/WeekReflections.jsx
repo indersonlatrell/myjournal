@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { TextArea, TextField } from "react-aria-components";
 import { RiArrowLeftSLine, RiArrowRightSLine, RiArrowRightUpLine, RiMicLine, RiStopCircleLine } from "@remixicon/react";
 import { Button, ButtonLink } from "@/components/base/buttons/button";
-import { Label } from "@/components/base/input/label";
 import { Skeleton } from "@/components/base/skeleton/skeleton";
 import { cx } from "@/utils/cx";
 import { WORKER_URL } from "../../config";
 import { signedR, signedUSD, toneClass } from "@/src/features/journal/format";
+import { Label } from "@/components/base/input/label";
 import { Metric, Panel, Tile } from "@/src/features/journal/ui";
+import { Field } from "@/src/features/journal/WeekField";
+import { monday, shift, weekLabel } from "@/src/features/journal/weekUtils";
 
 const ENDPOINT = new URL("week-review", WORKER_URL);
 const draftKey = (week) => "myjournal_weekreview_draft_" + week;
@@ -33,42 +34,6 @@ const DEEPER = [
   { id: "missed", label: "Trades gemist?" },
   { id: "deviation", label: "Afgeweken van je plan? Waarom en wat was de uitkomst?" },
 ];
-
-const pad = (n) => String(n).padStart(2, "0");
-const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-function monday(date) {
-  const d = new Date(date);
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-  return iso(d);
-}
-function shift(week, days) {
-  const d = new Date(week + "T12:00:00");
-  d.setDate(d.getDate() + days);
-  return iso(d);
-}
-function weekLabel(week) {
-  const start = new Date(week + "T12:00:00");
-  const end = new Date(shift(week, 4) + "T12:00:00");
-  const fmt = (d, opts) => d.toLocaleDateString("nl-NL", opts);
-  return `${fmt(start, { day: "numeric", month: "short" })} – ${fmt(end, { day: "numeric", month: "short", year: "numeric" })}`;
-}
-
-function Field({ label, hint, value, onChange, rows = 4, className, children }) {
-  return (
-    <TextField className={cx("flex min-w-0 flex-col gap-1.5", className)} value={value} onChange={onChange}>
-      <div className="flex items-center justify-between gap-2">
-        <Label>{label}</Label>
-        {children}
-      </div>
-      {hint && <p className="text-body-2-regular text-text-tertiary">{hint}</p>}
-      <TextArea
-        rows={rows}
-        maxLength={4000}
-        className="w-full resize-y rounded-xl border border-border-button-default bg-background-primary-default p-3 text-body-regular text-text-primary outline-none placeholder:text-text-placeholder focus-visible:ring-2 focus-visible:ring-border-focus-ring"
-      />
-    </TextField>
-  );
-}
 
 // Dictation through the browser's speech recognition. Hidden where it isn't supported.
 function useDictation(onText) {

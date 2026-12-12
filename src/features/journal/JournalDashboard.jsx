@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RiCalendarLine, RiFocus3Line, RiFundsLine, RiLineChartLine, RiMindMap, RiPercentLine, RiPulseLine, RiQuillPenLine, RiRefreshLine, RiShieldCheckLine, RiSparklingLine, RiStackLine } from "@remixicon/react";
+import { RiCalendarLine, RiFocus3Line, RiFundsLine, RiLineChartLine, RiMindMap, RiPercentLine, RiPulseLine, RiQuillPenLine, RiRadarLine, RiRefreshLine, RiShieldCheckLine, RiSparklingLine, RiStackLine } from "@remixicon/react";
 import { Button } from "@/components/base/buttons/button";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
 import { StatCards } from "@/components/application/dashboard/stat-cards";
@@ -13,6 +13,7 @@ import { EquityPanel, MonthlyPnl, PayoutTracker, ProcessCard, StreakStrip, Weekl
 import { ChartAnnotationsPanel } from "@/src/features/journal/panels/ChartAnnotationsPanel";
 import { ConfluencePanel, SetupsPanel, WinRateChart } from "@/src/features/journal/panels/SetupPanels";
 import WeekReflections from "@/src/features/journal/WeekReflections";
+import WeekOutlook from "@/src/features/journal/WeekOutlook";
 import { SessionPanel } from "@/src/features/journal/panels/SessionPanel";
 import { DayAnalysisPanel, GoalTracker, MistakesPanel, OneAndDoneTracker, RulesPanel, TradeQualityPanel } from "@/src/features/journal/panels/PsychologyPanels";
 import { JournalAI, MacroPanel, MacroWarningBanner, NextBestAction } from "@/src/features/journal/panels/InsightPanels";
@@ -32,7 +33,7 @@ const ACCOUNTS = [
 ];
 
 // ─── Collapsible Section ───────────────────────────────────────────────────
-const SECTION_ICONS = { performance: RiLineChartLine, setups: RiFocus3Line, psychology: RiMindMap, ai: RiSparklingLine, reflections: RiQuillPenLine };
+const SECTION_ICONS = { performance: RiLineChartLine, setups: RiFocus3Line, psychology: RiMindMap, ai: RiSparklingLine, reflections: RiQuillPenLine, outlook: RiRadarLine };
 
 function Section({ id, title, subtitle, children }) {
   const SectionIcon = SECTION_ICONS[id];
@@ -134,7 +135,7 @@ export default function JournalDashboard({ page = "overview", onNavigate }) {
           </div>
           <div className="header-context"><span className="account-badge"><RiShieldCheckLine size={15} />{isFunded ? "Funded account" : "Personal account"}</span><span className="text-body-2-regular text-text-secondary">{data ? `${data.count} trades in this period` : loading ? "Syncing your journal…" : "Awaiting trade data"}</span></div>
         </header>}
-        {page !== "reflections" && <div className="dashboard-toolbar glass-panel">
+        {page !== "reflections" && page !== "outlook" && <div className="dashboard-toolbar glass-panel">
           <div className="toolbar-group"><span className="toolbar-label text-body-2-medium">Account</span><AccountToggle account={account} onChange={setAccount} /></div>
           <div className="toolbar-group range-group"><RiCalendarLine size={17} className="text-foreground-icon-secondary" /><SegmentedControl aria-label="Date range" selectedKeys={new Set([range])} onSelectionChange={(keys) => setRange([...keys][0])}>{RANGES.map(r => <SegmentedControlItem key={r.value} id={r.value}>{r.label}</SegmentedControlItem>)}</SegmentedControl></div>
           <div className="toolbar-sync"><span className={cx("sync-status text-body-2-regular", error && "sync-error")} role="status"><span />{loading ? "Syncing…" : error ? "Sync unavailable" : `Synced ${lastUpdated?.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) || ""}`}</span><Button variant="secondary" iconOnly leadingIcon={RiRefreshLine} aria-label="Refresh trade data" title="Refresh trade data" disabled={loading} onClick={() => loadData(range, account)} className={cx(loading && "refresh-loading")} /></div>
@@ -144,7 +145,7 @@ export default function JournalDashboard({ page = "overview", onNavigate }) {
           <MacroWarningBanner warning={macro.todayWarning} onDismiss={() => setWarningDismissed(true)} />
         )}
 
-        {page !== "reflections" && error && (
+        {page !== "reflections" && page !== "outlook" && error && (
           <p role="alert" className="rounded-2xl border border-border-error-default bg-background-tertiary-error px-4 py-3 text-body-2-regular text-text-error-primary">{error}</p>
         )}
 
@@ -208,6 +209,10 @@ export default function JournalDashboard({ page = "overview", onNavigate }) {
 
         {page === "ai" && <Section id="ai" title="AI Insights" subtitle="Ask questions about your own trade data">
           <JournalAI data={data} />
+        </Section>}
+
+        {page === "outlook" && <Section id="outlook" title="Weekanalyse" subtitle="Wat je verwacht van de komende week, hoe je gaat traden en welk risicoprofiel je speelt">
+          <WeekOutlook />
         </Section>}
 
         {page === "reflections" && <Section id="reflections" title="Weekreflecties" subtitle="Blik terug op je week. Je antwoorden gaan naar Weekly Performance Review in Notion">

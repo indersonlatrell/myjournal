@@ -5,10 +5,11 @@
 // the Worker can read it. The Origin check below only keeps other websites from
 // calling it from a browser. It is not authentication.
 import { json } from "../lib/http.js";
-import { NOTION_VERSION } from "../lib/notion.js";
+import {
+  ALLOWED_ORIGINS, REVIEW_TITLE, addDays, chunks, deleteBlocks, findPage, heading2, listChildren,
+  notion, notionAccessError, pageTitle, plain, splitSections, validWeek,
+} from "../lib/weekPage.js";
 import { loadAllTrades } from "./trades.js";
-
-const ALLOWED_ORIGINS = ["https://myjournal-6nce.onrender.com", "http://localhost:5173"];
 
 // Labels are the headings written to the Notion page body. They are also how the
 // page is read back, so changing one orphans the answers saved under the old name.
@@ -37,46 +38,6 @@ const idByLabel = Object.fromEntries(FIELDS.map(([id, label]) => [label, id]));
 const MAX_FIELD = 4000;
 const MAX_BODY = 60000;
 
-const notion = async (env, path, method = "GET", body) => {
-  const res = await fetch("https://api.notion.com/v1" + path, {
-    method,
-    headers: {
-      Authorization: `Bearer ${env.NOTION_API_KEY}`,
-      "Notion-Version": NOTION_VERSION,
-      "Content-Type": "application/json",
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const err = new Error(data?.message || `Notion ${res.status}`);
-    err.status = res.status;
-    err.code = data?.code;
-    throw err;
-  }
-  return data;
-};
-
-const isoDay = (date) => date.toISOString().slice(0, 10);
-const addDays = (week, days) => {
-  const d = new Date(week + "T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() + days);
-  return isoDay(d);
-};
-function validWeek(week) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(week || "")) return false;
-  const d = new Date(week + "T00:00:00Z");
-  return !Number.isNaN(d.getTime()) && isoDay(d) === week && d.getUTCDay() === 1;
-}
-
-// Notion allows 2000 characters per text object.
-const chunks = (text) => {
-  const out = [];
-  for (let i = 0; i < text.length; i += 2000) out.push({ type: "text", text: { content: text.slice(i, i + 2000) } });
-  return out.length ? out : [{ type: "text", text: { content: "" } }];
-};
-const plain = (rich) => (rich || []).map((t) => t.plain_text).join("");
-
 function toBlocks(fields) {
   const blocks = [];
   for (const [id, label] of FIELDS) {
@@ -87,14 +48,14 @@ function toBlocks(fields) {
       if (line.trim()) blocks.push({ object: "block", type: "paragraph", paragraph: { rich_text: chunks(line) } });
     }
   }
-  return blocks.slice(0, 100);
+  return [heading2(REVIEW_TITLE), ...blocks.slice(0, 99)];
 }
 
-async function readFields(env, pageId) {
-  const data = await notion(env, `/blocks/${pageId}/children?page_size=100`);
+// Reads the review section only; the outlook section on the same page is not ours.
+function readFields(blocks) {
   const fields = {};
   let current = null;
-  for (const block of data.results) {
+  for (const block of blocks) {
     if (block.type === "heading_3") {
       current = idByLabel[plain(block.heading_3.rich_text)] || null;
     } else if (current && block.type === "paragraph") {
@@ -103,17 +64,6 @@ async function readFields(env, pageId) {
     }
   }
   return fields;
-}
-
-async function findPage(env, week) {
-  const data = await notion(env, `/databases/${env.WEEKREVIEW_DATABASE_ID}/query`, "POST", {
-    page_size: 1,
-    filter: { and: [
-      { property: "Review Date", date: { on_or_after: week } },
-      { property: "Review Date", date: { on_or_before: addDays(week, 6) } },
-    ] },
-  });
-  return data.results[0] || null;
 }
 
 async function weekStats(env, week) {
@@ -125,15 +75,6 @@ async function weekStats(env, week) {
     netProfit: Math.round(trades.reduce((s, t) => s + t.pnl, 0) * 100) / 100,
     totalR: Math.round(trades.reduce((s, t) => s + t.r, 0) * 100) / 100,
   };
-}
-
-function pageTitle(week) {
-  const d = new Date(week + "T00:00:00Z");
-  const jan4 = new Date(Date.UTC(d.getUTCFullYear(), 0, 4));
-  const firstMonday = new Date(jan4);
-  firstMonday.setUTCDate(jan4.getUTCDate() - ((jan4.getUTCDay() + 6) % 7));
-  const number = Math.floor((d - firstMonday) / (7 * 86400000)) + 1;
-  return `Week ${number} · ${week} t/m ${addDays(week, 4)}`;
 }
 
 function describe(page, fields, stats) {
@@ -158,7 +99,7 @@ export async function handleWeekReview(request, env) {
       const week = url.searchParams.get("week");
       if (!validWeek(week)) return json({ success: false, message: "Invalid week" }, 400);
       const [page, stats] = await Promise.all([findPage(env, week), weekStats(env, week)]);
-      const fields = page ? await readFields(env, page.id) : {};
+      const fields = page ? readFields(splitSections(await listChildren(env, page.id)).review) : {};
       return json({ success: true, week, ...describe(page, fields, stats) });
     }
 
@@ -194,8 +135,8 @@ export async function handleWeekReview(request, env) {
     let page = await findPage(env, week);
     if (page) {
       await notion(env, `/pages/${page.id}`, "PATCH", { properties });
-      const old = await notion(env, `/blocks/${page.id}/children?page_size=100`);
-      await Promise.all(old.results.map((b) => notion(env, `/blocks/${b.id}`, "DELETE")));
+      const { review } = splitSections(await listChildren(env, page.id));
+      await deleteBlocks(env, review);
       await notion(env, `/blocks/${page.id}/children`, "PATCH", { children: toBlocks(fields) });
     } else {
       page = await notion(env, "/pages", "POST", {
@@ -207,7 +148,7 @@ export async function handleWeekReview(request, env) {
     return json({ success: true, week, found: true, url: page.url, rating: rating ?? null, fields });
   } catch (err) {
     console.error("week-review", err.status, err.code);
-    const missing = err.status === 404 || err.code === "object_not_found";
-    return json({ success: false, code: missing ? "notion_access" : "notion_error", message: missing ? "Notion database not shared with the integration" : "Notion error" }, missing ? 424 : 502);
+    const failure = notionAccessError(err);
+    return json(failure.body, failure.status);
   }
 }

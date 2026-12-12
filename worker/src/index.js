@@ -7,6 +7,7 @@ import { handleFutures } from "./routes/futures.js";
 import { handleMacro, refreshCalendar } from "./routes/macro.js";
 import { handleStatus } from "./routes/status.js";
 import { handleTrades } from "./routes/trades.js";
+import { handleWeekOutlook } from "./routes/weekOutlook.js";
 import { handleWeekReview } from "./routes/weekReview.js";
 
 export default {
@@ -33,6 +34,8 @@ export default {
         case "/analyze/result": return await handleAnalyze(request, env, path);
         case "/futures": return await handleFutures(url, ctx);
         case "/week-review": return await handleWeekReview(request, env);
+        case "/week-outlook":
+        case "/week-outlook/image": return await handleWeekOutlook(request, env, path);
         case "/": return await handleTrades(url, env);
         default: return json({ success: false, message: "Not found" }, 404);
       }
