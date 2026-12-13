@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState, useSyncExternalStore } from "react";
-import { RiArrowRightUpLine, RiBookOpenLine, RiDashboardLine, RiFundsBoxLine, RiLineChartLine, RiMindMap, RiQuillPenLine, RiRadarLine, RiSparklingLine } from "@remixicon/react";
+import { RiArrowRightUpLine, RiBookOpenLine, RiDashboardLine, RiFundsBoxLine, RiHistoryLine, RiLineChartLine, RiMindMap, RiQuillPenLine, RiRadarLine, RiSparklingLine } from "@remixicon/react";
 import { Button, ButtonLink } from "@/components/base/buttons/button";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
 import { cx } from "@/utils/cx";
@@ -18,6 +18,7 @@ const NAV_ITEMS = [
   { id: "ai", label: "AI Insights", icon: RiSparklingLine },
   { id: "outlook", label: "Weekanalyse", icon: RiRadarLine },
   { id: "reflections", label: "Weekreflecties", icon: RiQuillPenLine },
+  { id: "backtest", label: "Backtest", icon: RiHistoryLine },
 ];
 
 function Workspace() {
