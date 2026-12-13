@@ -3,6 +3,7 @@
 import { json } from "../lib/http.js";
 import { ANALYSE_FROM, readAnalyses } from "./chartAnalysis.js";
 import { checkbox, date, multiSelect, number, queryDatabase, select, text } from "../lib/notion.js";
+import { ACCOUNT_STATUS_DB } from "./status.js";
 
 const RANGE_DAYS = { "7d": 7, "30d": 30, "90d": 90 };
 
@@ -87,9 +88,35 @@ function buildInsights(trades) {
   return insights;
 }
 
-function matchesAccount(trade, account) {
-  if (account === "funded") return trade.account === "Funded";
-  if (account === "other") return trade.account !== "Funded";
+// Which journal tags are funded accounts, and from when, comes from the Account Status
+// database (Type = Funded + Journal Tag + Start Date), the same source the risk card uses.
+// A tag before its account's start date is an evaluation, so it never counts as funded.
+async function loadFundedTags(env) {
+  try {
+    const rows = await queryDatabase(env, ACCOUNT_STATUS_DB);
+    return rows
+      .map((r) => ({ type: select(r.properties["Type"]), tag: text(r.properties["Journal Tag"]).trim(), start: date(r.properties["Start Date"]) }))
+      .filter((a) => a.type === "Funded" && a.tag && a.start);
+  } catch {
+    return null; // Account Status unreachable: fall back to the old Account field alone
+  }
+}
+
+const startMs = (start) => new Date(start.length === 10 ? `${start}T00:00:00Z` : start).getTime();
+
+function isFundedTrade(trade, fundedTags) {
+  if (trade.accounts?.length) {
+    if (!fundedTags) return trade.account === "Funded";
+    const at = new Date(trade.date).getTime();
+    return trade.accounts.some((tag) => fundedTags.some((a) => a.tag === tag && at >= startMs(a.start)));
+  }
+  // Older trades carry no Account(s) tag: they only have the legacy Account field.
+  return trade.account === "Funded";
+}
+
+function matchesAccount(trade, account, fundedTags) {
+  if (account === "funded") return isFundedTrade(trade, fundedTags);
+  if (account === "other") return !isFundedTrade(trade, fundedTags);
   return true;
 }
 
@@ -117,12 +144,13 @@ export async function handleTrades(url, env) {
     return json({ success: false, message: err.message, notionError: err.detail }, 502);
   }
 
+  const fundedTags = account === "all" ? null : await loadFundedTags(env);
   const now = new Date();
   const start = rangeStart(range, now);
   const analyses = await readAnalyses(env);
   const trades = pages
     .map((page) => ({ ...toTrade(page), chart: analyses[page.id]?.annotations?.length && (date(page.properties["Date & Time"]) || "") >= ANALYSE_FROM ? analyses[page.id] : null }))
-    .filter((t) => t.date && matchesAccount(t, account))
+    .filter((t) => t.date && matchesAccount(t, account, fundedTags))
     .filter((t) => {
       const d = new Date(t.date);
       return d >= start && d <= now;

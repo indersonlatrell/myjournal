@@ -1,5 +1,6 @@
 export function fmt(n, d = 2) { return Number(n).toFixed(d); }
 export function signedR(n) { return (n > 0 ? "+" : "") + fmt(n) + "R"; }
+export function usd(n) { return "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 export function signedUSD(n) { return (n > 0 ? "+$" : n < 0 ? "-$" : "$") + Math.abs(n).toFixed(2); }
 
 // Positive values use the journal accent, negative values the error token.

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RiCalendarLine, RiFocus3Line, RiFundsLine, RiLineChartLine, RiMindMap, RiPercentLine, RiPulseLine, RiQuillPenLine, RiRadarLine, RiRefreshLine, RiShieldCheckLine, RiSparklingLine, RiStackLine } from "@remixicon/react";
+import { RiCalendarLine, RiFocus3Line, RiFundsLine, RiLineChartLine, RiMindMap, RiPercentLine, RiPulseLine, RiQuillPenLine, RiRadarLine, RiRefreshLine, RiShieldCheckLine, RiSparklingLine, RiStackLine, RiWalletLine } from "@remixicon/react";
 import { Button } from "@/components/base/buttons/button";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
 import { StatCards } from "@/components/application/dashboard/stat-cards";
@@ -7,7 +7,7 @@ import { cx } from "@/utils/cx";
 import RiskGauge, { useFnStatus } from "@/src/features/account/RiskGauge";
 import DayContext from "@/src/features/day-context/DayContext";
 import { WORKER_URL } from "@/src/config";
-import { signedR, signedUSD } from "@/src/features/journal/format";
+import { signedR, signedUSD, usd } from "@/src/features/journal/format";
 import { buildEquityCurve, calcStreak, fetchMacroIntel, fetchTrades } from "@/src/features/journal/stats";
 import { EquityPanel, MonthlyPnl, PayoutTracker, ProcessCard, StreakStrip, WeeklySummary } from "@/src/features/journal/panels/PerformancePanels";
 import { ChartAnnotationsPanel } from "@/src/features/journal/panels/ChartAnnotationsPanel";
@@ -121,6 +121,8 @@ export default function JournalDashboard({ page = "overview", onNavigate }) {
 
   const rangeLabel = { "7d": "last 7 days", "30d": "last 30 days", "90d": "last 90 days", "ytd": "year to date" }[range];
   const isFunded = account === "funded";
+  // Real balance of the funded account (from Alpha's public stats, via /status), shown on the Funded view.
+  const fundedBalance = isFunded && fnStatus && Number.isFinite(Number(fnStatus.balance)) && fnStatus.type !== "Evaluation" ? fnStatus : null;
 
   const openPsychology = () => onNavigate?.("psychology");
 
@@ -155,7 +157,9 @@ export default function JournalDashboard({ page = "overview", onNavigate }) {
             { icon: RiFundsLine, label: "Net P&L", value: data ? signedUSD(netPnl) : "N/A", valueTone: netPnl < 0 ? "negative" : netPnl > 0 ? "positive" : undefined, delta: data ? `${data.count} trades` : "No data", deltaColor: netPnl < 0 ? "rose" : "neutral" },
             { icon: RiPulseLine, label: "Net R", value: data ? signedR(data.totalR) : "N/A", valueTone: data?.totalR < 0 ? "negative" : data?.totalR > 0 ? "positive" : undefined, delta: "Risk-adjusted", deltaColor: "neutral" },
             { icon: RiPercentLine, label: "Win Rate", value: data ? `${data.winRate}%` : "N/A", delta: data ? `${data.wins}W / ${data.losses}L` : "No data", deltaColor: "neutral" },
-            { icon: RiStackLine, label: "Best Setup", value: data?.bestSetup?.setup || "No trades", delta: data?.bestSetup ? `${data.bestSetup.winRate}% win rate` : "This period", deltaColor: "neutral" },
+            fundedBalance
+              ? { icon: RiWalletLine, label: "Balance", value: usd(fundedBalance.balance), delta: `${signedUSD(fundedBalance.currentProfit)} since start`, deltaColor: fundedBalance.currentProfit < 0 ? "rose" : "neutral" }
+              : { icon: RiStackLine, label: "Best Setup", value: data?.bestSetup?.setup || "No trades", delta: data?.bestSetup ? `${data.bestSetup.winRate}% win rate` : "This period", deltaColor: "neutral" },
           ]} />}
         </div>
 

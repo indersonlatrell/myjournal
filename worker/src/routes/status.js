@@ -22,7 +22,7 @@ import { json } from "../lib/http.js";
 import { checkbox, date, multiSelect, number, queryDatabase, select, text, url } from "../lib/notion.js";
 import { alphaId, fetchAlpha, fromAlpha } from "../lib/alpha.js";
 
-const ACCOUNT_STATUS_DB = "dca09b8e1f2b402fbaab5a01be912356";
+export const ACCOUNT_STATUS_DB = "dca09b8e1f2b402fbaab5a01be912356";
 const NY = "America/New_York";
 
 // CME trading day of a trade: the session opens at 18:00 New York time, so an evening
