@@ -121,6 +121,9 @@ export default function JournalDashboard({ page = "overview", onNavigate }) {
 
   const rangeLabel = { "7d": "last 7 days", "30d": "last 30 days", "90d": "last 90 days", "ytd": "year to date" }[range];
   const isFunded = account === "funded";
+  // On the Funded view the P&L is the firm's own figure (Alpha, net of fees); the journal only has what was logged.
+  const alpha = isFunded ? data?.alpha || null : null;
+  const shownPnl = alpha ? alpha.netPnl : netPnl;
   // Real balance of the funded account (from Alpha's public stats, via /status), shown on the Funded view.
   const fundedBalance = isFunded && fnStatus && Number.isFinite(Number(fnStatus.balance)) && fnStatus.type !== "Evaluation" ? fnStatus : null;
 
@@ -154,7 +157,7 @@ export default function JournalDashboard({ page = "overview", onNavigate }) {
         {page === "overview" && <>
         <div aria-busy={loading} aria-label="Trading summary">
           {loading ? <div className="metric-skeleton-grid">{[1, 2, 3, 4].map(i => <div key={i} className="glass-panel metric-skeleton"><span /><span /><span /></div>)}</div> : <StatCards className="journal-stats" stats={[
-            { icon: RiFundsLine, label: "Net P&L", value: data ? signedUSD(netPnl) : "N/A", valueTone: netPnl < 0 ? "negative" : netPnl > 0 ? "positive" : undefined, delta: data ? `${data.count} trades` : "No data", deltaColor: netPnl < 0 ? "rose" : "neutral" },
+            { icon: RiFundsLine, label: "Net P&L", value: data ? signedUSD(shownPnl) : "N/A", valueTone: shownPnl < 0 ? "negative" : shownPnl > 0 ? "positive" : undefined, delta: data ? (alpha ? `${alpha.tradingDays} trading days · Alpha, net of fees` : `${data.count} trades`) : "No data", deltaColor: shownPnl < 0 ? "rose" : "neutral" },
             { icon: RiPulseLine, label: "Net R", value: data ? signedR(data.totalR) : "N/A", valueTone: data?.totalR < 0 ? "negative" : data?.totalR > 0 ? "positive" : undefined, delta: "Risk-adjusted", deltaColor: "neutral" },
             { icon: RiPercentLine, label: "Win Rate", value: data ? `${data.winRate}%` : "N/A", delta: data ? `${data.wins}W / ${data.losses}L` : "No data", deltaColor: "neutral" },
             fundedBalance

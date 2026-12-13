@@ -2,8 +2,9 @@
 // Reads the trade journal from Notion and returns trades plus summary stats.
 import { json } from "../lib/http.js";
 import { ANALYSE_FROM, readAnalyses } from "./chartAnalysis.js";
-import { checkbox, date, multiSelect, number, queryDatabase, select, text } from "../lib/notion.js";
+import { checkbox, date, multiSelect, number, queryDatabase, select, text, url as notionUrl } from "../lib/notion.js";
 import { ACCOUNT_STATUS_DB } from "./status.js";
+import { alphaId, fetchAlpha } from "../lib/alpha.js";
 
 const RANGE_DAYS = { "7d": 7, "30d": 30, "90d": 90 };
 
@@ -95,10 +96,33 @@ async function loadFundedTags(env) {
   try {
     const rows = await queryDatabase(env, ACCOUNT_STATUS_DB);
     return rows
-      .map((r) => ({ type: select(r.properties["Type"]), tag: text(r.properties["Journal Tag"]).trim(), start: date(r.properties["Start Date"]) }))
+      .map((r) => ({ type: select(r.properties["Type"]), tag: text(r.properties["Journal Tag"]).trim(), start: date(r.properties["Start Date"]), status: text(r.properties["Status"]), link: alphaId(notionUrl(r.properties["Public Stats Link"])) }))
       .filter((a) => a.type === "Funded" && a.tag && a.start);
   } catch {
     return null; // Account Status unreachable: fall back to the old Account field alone
+  }
+}
+
+// The funded account's own P&L for the window, net of fees, straight from Alpha.
+async function alphaPnl(fundedTags, start, now) {
+  const acc = (fundedTags || []).filter((a) => a.link && !/^\s*(breach|passed)/i.test(a.status || ""))
+    .sort((a, b) => new Date(b.start) - new Date(a.start))[0];
+  if (!acc) return null;
+  try {
+    const m = (await fetchAlpha(acc.link)).account_metrics || {};
+    const from = start.toISOString().slice(0, 10);
+    const days = (m.day_wise_data?.day_stats || [])
+      .map((d) => ({ day: String(d.date).slice(0, 10), net: Number(d.pnl || 0) - Number(d.commission || 0) - Number(d.fee || 0) }))
+      .filter((d) => d.day >= from && d.day <= now.toISOString().slice(0, 10));
+    return {
+      account: acc.tag,
+      netPnl: Math.round(days.reduce((s, d) => s + d.net, 0) * 100) / 100,
+      tradingDays: days.length,
+      wins: days.filter((d) => d.net > 0).length,
+      losses: days.filter((d) => d.net < 0).length,
+    };
+  } catch {
+    return null;
   }
 }
 
@@ -160,6 +184,7 @@ export async function handleTrades(url, env) {
   const totalR = trades.reduce((s, t) => s + t.r, 0);
   const netProfit = trades.reduce((s, t) => s + t.pnl, 0);
   const setupStats = buildSetupStats(trades);
+  const alpha = account === "funded" ? await alphaPnl(fundedTags, start, now) : null;
 
   return json({
     success: true,
@@ -174,6 +199,7 @@ export async function handleTrades(url, env) {
     totalR: Number(totalR.toFixed(2)),
     avgR: trades.length ? Number((totalR / trades.length).toFixed(2)) : 0,
     netProfit: Number(netProfit.toFixed(2)),
+    alpha,
     bestSetup: setupStats[0] || null,
     setupStats,
     insights: buildInsights(trades),
